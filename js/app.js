@@ -12,14 +12,8 @@ const themes = {
 };
 const posterSurfaces = {main: '#09636c', light: '#d4fafa', pill: '#07555e'};
 const templates={classic:'Classic',modern:'Modern',minimal:'Minimal'};
-const backgroundImages = {
-  'blue-wash': {label: 'Blue wash', file: 'blue-wash.png'},
-  'mint-wash': {label: 'Mint wash', file: 'mint-wash.png'},
-  'warm-wash': {label: 'Warm wash', file: 'warm-wash.png'}
-};
-const backgrounds = {...backgroundImages, 'file:main-bg.jpg': {label: 'Main background', file: 'main-bg.jpg'}, custom: 'Custom image'};
-const defaultBackground = 'blue-wash';
-const legacyBackgrounds = ['cross', 'gradient', 'plain'];
+const backgrounds = Object.create(null);
+const legacyBackgrounds = ['cross', 'gradient', 'plain', 'blue-wash', 'mint-wash', 'warm-wash', 'custom'];
 const backgroundFilePattern = /^[^/\\]+\.(jpe?g|png|webp)$/i;
 const galleryPrefix = 'file:';
 function galleryFilename(key) {
@@ -28,8 +22,7 @@ function galleryFilename(key) {
   return backgroundFilePattern.test(name) ? name : null;
 }
 function backgroundSource(key) {
-  if (key === 'custom') return state.assets.background;
-  const file = backgroundImages[key]?.file || galleryFilename(key);
+  const file = backgrounds[key]?.file;
   if (!file) return null;
   const encoded = encodeURIComponent(file).replace(/[!'()*]/g, char => '%' + char.charCodeAt(0).toString(16));
   return 'assets/backgrounds/' + encoded;
@@ -49,32 +42,37 @@ function registerBackgrounds(names) {
   }
 }
 async function discoverBackgrounds() {
-  if (location.protocol === 'file:') return;
   const status = $('#background-status');
   status.textContent = 'Checking for backgrounds…';
   try {
-    const response = await fetch('assets/backgrounds/gallery.json', {cache: 'no-cache'});
-    if (!response.ok) throw new Error('Background list unavailable');
-    const names = await response.json();
-    if (!Array.isArray(names)) throw new Error('Invalid background list');
+    let names;
+    if (location.protocol === 'file:') {
+      names = Object.keys(localPosterImages).map(path => decodeURIComponent(path.split('/').pop()));
+    } else {
+      const response = await fetch('assets/backgrounds/gallery.json', {cache: 'no-cache'});
+      if (!response.ok) throw new Error('Background list unavailable');
+      names = await response.json();
+      if (!Array.isArray(names)) throw new Error('Invalid background list');
+    }
     registerBackgrounds(names);
     renderBackgrounds();
-    status.textContent = '';
+    loadAssets();
+    status.textContent = Object.keys(backgrounds).length ? '' : 'No background images found in assets/backgrounds.';
   } catch (error) {
     console.warn(error);
-    status.textContent = 'The background list is unavailable. Packaged backgrounds can still be used.';
+    status.textContent = 'Could not load the background list. Check the latest site deployment.';
   }
 }
 const departments=[['gyn','ഗൈനക്കോളജി'],['med','ജനറൽ മെഡിസിൻ'],['dent','ദന്ത രോഗ വിഭാഗം'],['op','ജനറൽ ഒ.പി']].map(([id,name])=>({id,name}));
 // Transcribed from the supplied low-resolution reference; verify spellings and credentials before publishing.
 const doctors=[['d1','ഡോ. ഗീത കെ','MBBS, DGO','gyn','15:00','17:00'],['d2','ഡോ. മെൽവിൻ സി ആന്റോ','MBBS, MD General Medicine','med','17:00','19:00'],['d3','ഡോ. മുഹമ്മദ് സാജിദ്','BDS, Chief Dental Surgeon','dent','10:00','17:00'],['d4','ഡോ. ധീരജ് കെ രാജേന്ദ്രൻ','BDS','dent','12:30','19:00'],['d5','ഡോ. ഡെൽന എൽസ ടോം','MBBS, RMO','op','08:00','20:00'],['d6','ഡോ. സുരഭി ആർ നായർ','MBBS, RMO','op','20:00','08:00']].map(([id,name,qualification,departmentId,start,end])=>({id,name,qualification,departmentId,start,end}));
 function entry(d,deps){return {id:uid(),doctorId:d.id,name:d.name,qualification:d.qualification,departmentId:d.departmentId,departmentName:deps.find(x=>x.id===d.departmentId)?.name||'Other',start:d.start,end:d.end};}
-function initial(){return {doctors:copy(doctors),departments:copy(departments),draft:{date:today(),heading:'O.P സേവനങ്ങൾ',template:'classic',theme:'teal',background:defaultBackground,entries:doctors.map(d=>entry(d,departments))},history:[],assets:{background:null}};}
-function valid(s){const str=x=>typeof x==='string';const time=x=>str(x)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);const dep=x=>x&&str(x.id)&&str(x.name);const doc=x=>x&&str(x.id)&&str(x.name)&&str(x.qualification)&&str(x.departmentId)&&time(x.start)&&time(x.end);const e=x=>doc(x)&&str(x.doctorId)&&str(x.departmentName);const p=x=>x&&str(x.date)&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&!isNaN(new Date(x.date))&&str(x.heading)&&Object.hasOwn(templates,x.template)&&Object.hasOwn(themes,x.theme)&&(Object.hasOwn(backgrounds,x.background)||galleryFilename(x.background)||legacyBackgrounds.includes(x.background))&&Array.isArray(x.entries)&&x.entries.every(e);const asset=x=>x===null||(str(x)&&/^data:image\/(png|jpeg|webp);base64,/.test(x));return !!(s&&Array.isArray(s.doctors)&&s.doctors.every(doc)&&Array.isArray(s.departments)&&s.departments.every(dep)&&p(s.draft)&&Array.isArray(s.history)&&s.history.every(h=>h&&str(h.id)&&p(h.poster))&&s.assets&&asset(s.assets.background));}
+function initial(){return {doctors:copy(doctors),departments:copy(departments),draft:{date:today(),heading:'O.P സേവനങ്ങൾ',template:'classic',theme:'teal',background:null,entries:doctors.map(d=>entry(d,departments))},history:[],assets:{background:null}};}
+function valid(s){const str=x=>typeof x==='string';const time=x=>str(x)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);const dep=x=>x&&str(x.id)&&str(x.name);const doc=x=>x&&str(x.id)&&str(x.name)&&str(x.qualification)&&str(x.departmentId)&&time(x.start)&&time(x.end);const e=x=>doc(x)&&str(x.doctorId)&&str(x.departmentName);const p=x=>x&&str(x.date)&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&!isNaN(new Date(x.date))&&str(x.heading)&&Object.hasOwn(templates,x.template)&&Object.hasOwn(themes,x.theme)&&(x.background===null||galleryFilename(x.background)||legacyBackgrounds.includes(x.background))&&Array.isArray(x.entries)&&x.entries.every(e);const asset=x=>x===null||(str(x)&&/^data:image\/(png|jpeg|webp);base64,/.test(x));return !!(s&&Array.isArray(s.doctors)&&s.doctors.every(doc)&&Array.isArray(s.departments)&&s.departments.every(dep)&&p(s.draft)&&Array.isArray(s.history)&&s.history.every(h=>h&&str(h.id)&&p(h.poster))&&s.assets&&asset(s.assets.background));}
 function migrateWorkspace(workspace) {
   for (const poster of [workspace.draft, ...workspace.history.map(item => item.poster)]) {
-    if (legacyBackgrounds.includes(poster.background) || (poster.background === 'custom' && !workspace.assets.background)) {
-      poster.background = defaultBackground;
+    if (legacyBackgrounds.includes(poster.background)) {
+      poster.background = null;
     }
   }
   workspace.assets = {background: workspace.assets.background};
@@ -87,13 +85,9 @@ function tab(id){$$('.page').forEach(e=>e.classList.toggle('active',e.id===id));
 function formatTime(t){const [h,m]=t.split(':').map(Number);return `${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}`;}
 function formatDate(d){const a=d.split('-').map(Number);const date=new Date(Date.UTC(a[0],a[1]-1,a[2]));const months=['ജനുവരി','ഫെബ്രുവരി','മാർച്ച്','ഏപ്രിൽ','മേയ്','ജൂൺ','ജൂലൈ','ഓഗസ്റ്റ്','സെപ്റ്റംബർ','ഒക്ടോബർ','നവംബർ','ഡിസംബർ'];const days=['ഞായർ','തിങ്കൾ','ചൊവ്വ','ബുധൻ','വ്യാഴം','വെള്ളി','ശനി'];return `${a[0]} ${months[a[1]-1]} ${a[2]} ${days[date.getUTCDay()]}`;}
 function groups(){const g=[];for(const e of state.draft.entries){let x=g.find(y=>y.id===e.departmentId);if(!x){x={id:e.departmentId,name:e.departmentName,entries:[]};g.push(x);}x.entries.push(e);}return g;}
-function choice(container,values,current,style){$(container).innerHTML=Object.entries(values).map(([key,val])=>`<button class="choice ${key===current?'active':''}" data-choice="${esc(key)}" aria-pressed="${key===current}" ${key==='custom'&&!state.assets.background?'disabled':''}><span class="swatch" style="${style(key,val)}"></span>${esc(val.label||val)}</button>`).join('');}
+function choice(container,values,current,style){$(container).innerHTML=Object.entries(values).map(([key,val])=>`<button class="choice ${key===current?'active':''}" data-choice="${esc(key)}" aria-pressed="${key===current}"><span class="swatch" style="${style(key,val)}"></span>${esc(val.label||val)}</button>`).join('');}
 function renderBackgrounds() {
-  const current = state.draft.background;
-  const options = {...backgrounds};
-  if (!state.assets.background) delete options.custom;
-  if (galleryFilename(current) && !Object.hasOwn(options, current)) options[current] = galleryFilename(current);
-  choice('#backgrounds', options, current, backgroundSwatch);
+  choice('#backgrounds', backgrounds, state.draft.background, backgroundSwatch);
 }
 function renderEditor(){const d=state.draft;$('#date').value=d.date;$('#heading').value=d.heading;choice('#templates',templates,d.template,k=>k==='classic'?'background:linear-gradient(#cef6f6 30%,#00a8b3 30%);':k==='modern'?'background:linear-gradient(90deg,#00a8b3 7%,#e7f8f8 7%,#e7f8f8 32%,white 32%);':'background:linear-gradient(white 85%,#c9dddd 85%);');choice('#themes',themes,d.theme,(k,v)=>`background:linear-gradient(90deg,${v.dark} 50%,${v.onDark} 50%)`);renderBackgrounds();renderSchedule();draw();loadAssets();}
 function renderSchedule(){const selected=state.draft.entries.map(e=>e.doctorId);const opts=state.doctors.filter(d=>!selected.includes(d.id));$('#doctor-picker').innerHTML='<option value="">Select a doctor…</option>'+opts.map(d=>`<option value="${esc(d.id)}">${esc(d.name)} — ${esc(state.departments.find(x=>x.id===d.departmentId)?.name||'')}</option>`).join('');$('#doctor-count').textContent=`${selected.length} doctors`;$('#schedule').innerHTML=groups().map((g,i,gs)=>`<div class="group"><div class="group-head"><span>${esc(g.name)}</span><span><button class="icon-button" data-group="${esc(g.id)}" data-dir="-1" title="Move department up" ${i===0?'disabled':''}>↑</button><button class="icon-button" data-group="${esc(g.id)}" data-dir="1" title="Move department down" ${i===gs.length-1?'disabled':''}>↓</button></span></div>${g.entries.map((e,j)=>`<div class="schedule-row" data-entry="${esc(e.id)}"><div class="schedule-name"><strong>${esc(e.name)}</strong><span><button class="icon-button" data-move="-1" title="Move doctor up" ${j===0?'disabled':''}>↑</button><button class="icon-button" data-move="1" title="Move doctor down" ${j===g.entries.length-1?'disabled':''}>↓</button><button class="icon-button" data-remove title="Remove doctor" aria-label="Remove doctor">×</button></span></div><div class="qual">${esc(e.qualification)}</div><div class="times"><label>From<input type="time" data-time="start" value="${esc(e.start)}" required></label><label>To<input type="time" data-time="end" value="${esc(e.end)}" required></label></div></div>`).join('')}</div>`).join('')||'<div class="empty">No doctors selected. Add one from the library.</div>';}
@@ -187,7 +181,11 @@ async function exportPoster(type) {
     while (loadedBackground !== backgroundSource(state.draft.background)) {
       await loadAssets();
     }
-    if (loadedBackground && !bgImage) {
+    if (!loadedBackground) {
+      toast('Select a background from the Design screen before exporting.');
+      return;
+    }
+    if (!bgImage) {
       toast('The background image could not be loaded. Choose another background before exporting.');
       return;
     }
@@ -213,7 +211,7 @@ async function exportPoster(type) {
   } catch (error) {
     console.error(error);
     if (error.name === 'SecurityError' && location.protocol === 'file:') {
-      toast('This image is blocked in local file mode. Upload it in Settings or open the editor from a local web server.');
+      toast('This image is blocked in local file mode. Open the published site to export it.');
     } else {
       toast('Export failed. Try again using PNG or JPG.');
     }
@@ -221,7 +219,6 @@ async function exportPoster(type) {
     buttons.forEach(button => { button.disabled = false; });
   }
 }
-function uploadBackground(file){if(!file)return;if(!['image/png','image/jpeg','image/webp'].includes(file.type)){toast('Choose a PNG, JPG or WebP image.');return;}if(file.size>2*1024*1024){toast('Choose an image under 2 MB to fit browser storage.');return;}const r=new FileReader();r.onload=async()=>{if(!await imageLoad(r.result)){toast('Invalid image.');return;}state.assets.background=r.result;state.draft.background='custom';update();toast('Image updated');};r.readAsDataURL(file);}
 $$('.topbar nav button').forEach(b=>b.onclick=()=>tab(b.dataset.tab));$('#date').onchange=e=>{if(e.target.value){state.draft.date=e.target.value;persist();draw();}};$('#heading').oninput=e=>{state.draft.heading=e.target.value;persist();draw();};[['#templates','template'],['#themes','theme'],['#backgrounds','background']].forEach(([s,k])=>$(s).onclick=e=>{const b=e.target.closest('[data-choice]');if(b&&!b.disabled){state.draft[k]=b.dataset.choice;update();}});
 $('#add-doctor').onclick=()=>{const d=state.doctors.find(x=>x.id===$('#doctor-picker').value);if(!d){toast('Select a doctor first.');return;}const e=entry(d,state.departments),g=groups(),idx=g.findIndex(x=>x.id===e.departmentId);if(idx>=0)g[idx].entries.push(e);else{const order=state.departments.findIndex(x=>x.id===e.departmentId);const insert=g.findIndex(x=>state.departments.findIndex(y=>y.id===x.id)>order);g.splice(insert<0?g.length:insert,0,{id:e.departmentId,entries:[e]});}state.draft.entries=g.flatMap(x=>x.entries);update();};
 $('#schedule').onchange=e=>{const input=e.target.closest('[data-time]');if(!input)return;const item=state.draft.entries.find(x=>x.id===input.closest('[data-entry]').dataset.entry);if(input.value){item[input.dataset.time]=input.value;persist();draw();}else input.value=item[input.dataset.time];};
@@ -229,9 +226,9 @@ $('#schedule').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)
 $('#clear-schedule').onclick=()=>{if(confirm('Remove all doctors from this poster?')){state.draft.entries=[];update();}};$('#save-poster').onclick=()=>{if(!state.draft.entries.length){toast('Add doctors before saving.');return;}state.history.unshift({id:uid(),poster:copy(state.draft)});if(persist())toast('Poster saved to history');};$('#download-png').onclick=()=>exportPoster('png');$('#download-jpg').onclick=()=>exportPoster('jpeg');
 $('#new-doctor').onclick=()=>doctorModal();$('#doctor-search').oninput=renderDoctors;$('#doctor-list').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.edit)doctorModal(b.dataset.edit);if(b.dataset.delete&&confirm('Delete this doctor from the library? Existing poster entries remain.')){state.doctors=state.doctors.filter(x=>x.id!==b.dataset.delete);persist();renderDoctors();}};
 $('#new-department').onclick=()=>departmentModal();$('#department-list').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;if(b.dataset.edit)departmentModal(b.dataset.edit);if(b.dataset.depMove){const i=state.departments.findIndex(x=>x.id===b.dataset.depMove),j=i+Number(b.dataset.dir);[state.departments[i],state.departments[j]]=[state.departments[j],state.departments[i]];persist();renderDepartments();}if(b.dataset.delete){if(state.doctors.some(x=>x.departmentId===b.dataset.delete)||state.draft.entries.some(x=>x.departmentId===b.dataset.delete)){toast('Move or remove doctors from this department first.');return;}if(confirm('Delete this department?')){state.departments=state.departments.filter(x=>x.id!==b.dataset.delete);persist();renderDepartments();}}};
-$('#history-list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const h=state.history.find(x=>x.id===(b.dataset.open||b.dataset.duplicate||b.dataset.delete));if(!h)return;if(b.dataset.delete){if(confirm('Delete this saved poster?')){state.history=state.history.filter(x=>x.id!==h.id);persist();renderHistory();}}else if(confirm('Replace the current editor draft with this saved poster?')){state.draft=copy(h.poster);if(b.dataset.duplicate)state.draft.date=today();if(state.draft.background==='custom'&&!state.assets.background)state.draft.background=defaultBackground;persist();tab('editor');}};
+$('#history-list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const h=state.history.find(x=>x.id===(b.dataset.open||b.dataset.duplicate||b.dataset.delete));if(!h)return;if(b.dataset.delete){if(confirm('Delete this saved poster?')){state.history=state.history.filter(x=>x.id!==h.id);persist();renderHistory();}}else if(confirm('Replace the current editor draft with this saved poster?')){state.draft=copy(h.poster);if(b.dataset.duplicate)state.draft.date=today();persist();tab('editor');}};
 $('#close-modal').onclick=$('#cancel-modal').onclick=()=>$('#modal').close();$('#modal-form').onsubmit=e=>{e.preventDefault();if(modalAction(new FormData(e.target))!==false)$('#modal').close();};
-$('#bg-upload').onchange=e=>{uploadBackground(e.target.files[0]);e.target.value='';};$('#reset-bg').onclick=()=>{state.assets.background=null;if(state.draft.background==='custom')state.draft.background=defaultBackground;update();toast('Custom background removed');};$('#backup').onclick=()=>downloadBlob(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),`OP-studio-backup-${today()}.json`);$('#restore').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{const obj=JSON.parse(await file.text());if(!valid(obj))throw Error('Invalid backup format');if(confirm('Replace all workspace data with this backup?')){state=migrateWorkspace(obj);persist();tab('editor');toast('Backup restored');}}catch(err){toast('Could not restore: '+err.message);}};
+$('#backup').onclick=()=>downloadBlob(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),`OP-studio-backup-${today()}.json`);$('#restore').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{const obj=JSON.parse(await file.text());if(!valid(obj))throw Error('Invalid backup format');if(confirm('Replace all workspace data with this backup?')){state=migrateWorkspace(obj);persist();tab('editor');toast('Backup restored');}}catch(err){toast('Could not restore: '+err.message);}};
 const editorSteps = $$('.editor-shortcuts button');
 for (const button of editorSteps) {
   button.addEventListener('click', () => {
