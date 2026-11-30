@@ -35,7 +35,7 @@ main { max-width: 1320px; }
     border-top: 1px solid var(--line);
     box-shadow: 0 -4px 18px #19313312;
   }
-  .editor-shortcuts a {
+  .editor-shortcuts button {
     display: grid;
     place-items: center;
     min-height: 44px;
@@ -47,8 +47,8 @@ main { max-width: 1320px; }
     text-align: center;
     text-decoration: none;
   }
-  .editor-shortcuts a:last-child { background: #e7f5f4; }
-  .editor-shortcuts a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .editor-shortcuts button[aria-pressed=true] { background: #d9f0ee; color: #06565d; }
+  .editor-shortcuts button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   input, select, .add-row select, .times input { min-height: 44px; font-size: 16px; }
   .primary, .secondary, .icon-button { min-height: 44px; }
   .icon-button { min-width: 44px; }
@@ -60,4 +60,35 @@ main { max-width: 1320px; }
   height: 42px;
   background-position: center;
   background-size: cover;
+}
+#background-status:empty { display: none; }
+#backgrounds .swatch {
+  height: clamp(64px, 12vw, 105px);
+  background-color: #edf3f3;
+  background-size: contain;
+  background-repeat: no-repeat;
+}
+#mobile-doctor-count {
+  border-radius: 10px;
+  padding: 1px 5px;
+  background: #edf4f4;
+  font-size: 10px;
+}
+@media (max-width: 900px) {
+  #editor .controls { display: contents; }
+  #editor:not([data-step=design]) #poster-controls,
+  #editor:not([data-step=doctors]) #poster-doctors,
+  #editor:not([data-step=preview]) #poster-preview { display: none; }
+  #editor .page-head { margin-bottom: 16px; }
+  #editor .page-head p { display: none; }
+  #editor .page-head #save-poster { margin-left: auto; }
+  .editor-shortcuts { gap: 4px; }
+  .editor-shortcuts button {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    background: transparent;
+    min-height: 48px;
+  }
 }

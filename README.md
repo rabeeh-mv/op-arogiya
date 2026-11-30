@@ -10,7 +10,9 @@ A browser-based daily OP poster editor. Plain HTML, CSS and vanilla JavaScript. 
 Built-in images can be exported when opening index.html directly. For newly added gallery files, serve the project from a local web server or use the custom image upload in Settings. If Anek Malayalam is unavailable, export asks whether to continue with the fallback font.
 
 ## Deploy on GitHub Pages
-Create a repository, upload the contents of this folder to the repository root, then open Settings > Pages > Deploy from a branch > main / (root). No build command is needed.
+1. Commit the contents of this folder to the repository root on `main`, including `.github/workflows/pages.yml`.
+2. In **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
+3. In **Actions**, run **Deploy OP Studio to GitHub Pages** on `main` if it has not already run. Each later push to `main` deploys the site and rebuilds the background list.
 
 ## Daily workflow
 - Select the date and available doctors in the Editor. Edit OP start/end time for the selected day; overnight timings are allowed.
@@ -23,7 +25,7 @@ Create a repository, upload the contents of this folder to the repository root, 
 - `index.html`: editor, doctor library, departments, history and settings interface.
 - `css/style.css`: responsive interface styling.
 - `js/app.js`: starter doctor/department data, local storage, management and Canvas poster renderer. The theme and template definitions are at the top of the file.
-- `assets/backgrounds/` contains the built-in images. To add another option, copy a portrait PNG, JPG or WebP here, then add its label and filename to `backgroundImages` near the top of `js/app.js`. Keep existing keys to preserve saved selections.
+- Put complete poster images directly in `assets/backgrounds/` and commit them to `main`. The Pages workflow lists JPG, JPEG, PNG and WebP files automatically, including uppercase extensions. If publishing with **Deploy from a branch**, update `assets/backgrounds/gallery.json` manually. When opening `index.html` from disk, the included images are available and you can add a custom image through Settings.
 
 The initial doctor names and qualifications were transcribed from a small reference image and should be verified by the hospital before publishing. In particular, the second doctor's full qualifications were not legible enough to reproduce confidently. The three included backgrounds have the existing hospital footer baked into the bottom of each image. For custom artwork, use one 3,600 by 4,800 px background with the footer already included. Leave the bottom fifth for the artwork and keep the schedule area readable. Custom images can be uploaded in Settings (2 MB maximum per image; local storage capacity may be smaller overall). Old saved schedules with a procedural background now use Blue Wash. Previously uploaded backgrounds remain available, and old separate footer uploads are ignored. Saved schedules using Custom image use the current workspace background upload. Data is local to the browser/origin and does not sync. Exported JSON includes custom images and saved history.
 
