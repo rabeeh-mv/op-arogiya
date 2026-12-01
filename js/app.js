@@ -371,3 +371,15 @@ for (const button of editorSteps) {
 renderEditor();
 discoverBackgrounds();
 loadFont();
+
+// FIX: Start with no doctors selected.
+const originalInitial = initial;
+
+initial = function () {
+    const workspace = originalInitial();
+    workspace.draft.entries = [];
+    return workspace;
+};
+
+state.draft.entries = [];
+renderEditor();
