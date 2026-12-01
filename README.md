@@ -24,7 +24,8 @@ The extracted editor can use the background images packaged in the ZIP. To see l
 ## Design files
 - `index.html`: editor, doctor library, departments, history and settings interface.
 - `css/style.css`: responsive interface styling.
-- `js/app.js`: starter doctor/department data, local storage, management and Canvas poster renderer. The theme and template definitions are at the top of the file.
+- `js/starter-data.js`: editable doctor and department lists for new workspaces. Use unique IDs and match each doctor’s departmentId to a department ID. Existing browser workspaces can be edited through the Doctors and Departments tabs.
+- `js/app.js`: local storage, management and Canvas poster renderer. The theme and template definitions are at the top of the file.
 - Put complete poster images directly in `assets/backgrounds/` and commit them to `main`. The Pages workflow lists JPG, JPEG, PNG, and WebP files automatically, including uppercase extensions. If publishing with **Deploy from a branch**, update `assets/backgrounds/gallery.json` manually. New posters start without a selected background.
 
 The initial doctor names and qualifications were transcribed from a small reference image and should be verified by the hospital before publishing. In particular, the second doctor's full qualifications were not legible enough to reproduce confidently. Use a 3,600 by 4,800 px image with the footer included. Older drafts with a preset or uploaded background need a new folder image selected. Data is local to the browser and does not sync.
