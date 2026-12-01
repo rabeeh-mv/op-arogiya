@@ -92,3 +92,32 @@ main { max-width: 1320px; }
     min-height: 48px;
   }
 }
+.doctor-drag, #doctor-gesture-help { display: none; }
+@media (max-width: 900px) {
+  #doctor-gesture-help { display: block; margin-top: 12px; }
+  .doctor-drag {
+    display: inline-grid;
+    place-items: center;
+    touch-action: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    flex: 0 0 44px;
+    font-size: 23px;
+    color: var(--accent-dark);
+    background: #edf6f5;
+  }
+  .schedule-name { flex-wrap: wrap; }
+  .schedule-name strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .doctor-row-actions { display: none; }
+  .doctor-actions-open .doctor-row-actions { display: flex; flex-basis: 100%; justify-content: flex-end; }
+  .doctor-held {
+    position: relative;
+    z-index: 1;
+    background: #e2f4f1;
+    transform: translateX(var(--swipe-x, 0));
+    box-shadow: inset 0 0 0 2px #087b83;
+  }
+  .doctor-remove-ready { background: #ffeded; box-shadow: inset 0 0 0 2px #b13f42; }
+  .doctor-drop-before { box-shadow: inset 0 3px var(--accent); }
+  .doctor-drop-after { box-shadow: inset 0 -3px var(--accent); }
+}

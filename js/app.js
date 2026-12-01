@@ -88,7 +88,7 @@ function renderBackgrounds() {
   choice('#backgrounds', backgrounds, state.draft.background, backgroundSwatch);
 }
 function renderEditor(){const d=state.draft;$('#date').value=d.date;$('#heading').value=d.heading;choice('#templates',templates,d.template,k=>k==='classic'?'background:linear-gradient(#cef6f6 30%,#00a8b3 30%);':k==='modern'?'background:linear-gradient(90deg,#00a8b3 7%,#e7f8f8 7%,#e7f8f8 32%,white 32%);':'background:linear-gradient(white 85%,#c9dddd 85%);');choice('#themes',themes,d.theme,(k,v)=>`background:linear-gradient(90deg,${v.dark} 50%,${v.onDark} 50%)`);renderBackgrounds();renderSchedule();draw();loadAssets();}
-function renderSchedule(){const selected=state.draft.entries.map(e=>e.doctorId);const opts=state.doctors.filter(d=>!selected.includes(d.id));$('#doctor-picker').innerHTML='<option value="">Select a doctor…</option>'+opts.map(d=>`<option value="${esc(d.id)}">${esc(d.name)} — ${esc(state.departments.find(x=>x.id===d.departmentId)?.name||'')}</option>`).join('');$('#doctor-count').textContent=`${selected.length} doctors`;$('#schedule').innerHTML=groups().map((g,i,gs)=>`<div class="group"><div class="group-head"><span>${esc(g.name)}</span><span><button class="icon-button" data-group="${esc(g.id)}" data-dir="-1" title="Move department up" ${i===0?'disabled':''}>↑</button><button class="icon-button" data-group="${esc(g.id)}" data-dir="1" title="Move department down" ${i===gs.length-1?'disabled':''}>↓</button></span></div>${g.entries.map((e,j)=>`<div class="schedule-row" data-entry="${esc(e.id)}"><div class="schedule-name"><strong>${esc(e.name)}</strong><span><button class="icon-button" data-move="-1" title="Move doctor up" ${j===0?'disabled':''}>↑</button><button class="icon-button" data-move="1" title="Move doctor down" ${j===g.entries.length-1?'disabled':''}>↓</button><button class="icon-button" data-remove title="Remove doctor" aria-label="Remove doctor">×</button></span></div><div class="qual">${esc(e.qualification)}</div><div class="times"><label>From<input type="time" data-time="start" value="${esc(e.start)}" required></label><label>To<input type="time" data-time="end" value="${esc(e.end)}" required></label></div></div>`).join('')}</div>`).join('')||'<div class="empty">No doctors selected. Add one from the library.</div>';}
+function renderSchedule(){const selected=state.draft.entries.map(e=>e.doctorId);const opts=state.doctors.filter(d=>!selected.includes(d.id));$('#doctor-picker').innerHTML='<option value="">Select a doctor…</option>'+opts.map(d=>`<option value="${esc(d.id)}">${esc(d.name)} — ${esc(state.departments.find(x=>x.id===d.departmentId)?.name||'')}</option>`).join('');$('#doctor-count').textContent=`${selected.length} doctors`;$('#schedule').innerHTML=groups().map((g,i,gs)=>`<div class="group"><div class="group-head"><span>${esc(g.name)}</span><span><button class="icon-button" data-group="${esc(g.id)}" data-dir="-1" title="Move department up" ${i===0?'disabled':''}>↑</button><button class="icon-button" data-group="${esc(g.id)}" data-dir="1" title="Move department down" ${i===gs.length-1?'disabled':''}>↓</button></span></div>${g.entries.map((e,j)=>`<div class="schedule-row" data-entry="${esc(e.id)}"><div class="schedule-name"><strong>${esc(e.name)}</strong><button type="button" class="icon-button doctor-drag" data-drag-doctor aria-label="Reorder or remove ${esc(e.name)}" aria-expanded="false" aria-describedby="doctor-gesture-help">⠿</button><span class="doctor-row-actions"><button class="icon-button" data-move="-1" title="Move doctor up" ${j===0?'disabled':''}>↑</button><button class="icon-button" data-move="1" title="Move doctor down" ${j===g.entries.length-1?'disabled':''}>↓</button><button class="icon-button" data-remove title="Remove doctor" aria-label="Remove doctor">×</button></span></div><div class="qual">${esc(e.qualification)}</div><div class="times"><label>From<input type="time" data-time="start" value="${esc(e.start)}" required></label><label>To<input type="time" data-time="end" value="${esc(e.end)}" required></label></div></div>`).join('')}</div>`).join('')||'<div class="empty">No doctors selected. Add one from the library.</div>';}
 function update(){persist();renderEditor();}
 function renderDoctors(){const q=$('#doctor-search').value.toLowerCase();$('#doctor-list').innerHTML=state.doctors.filter(d=>`${d.name} ${d.qualification} ${state.departments.find(x=>x.id===d.departmentId)?.name}`.toLowerCase().includes(q)).map(d=>`<div class="data-row"><div><strong>${esc(d.name)}</strong><small>${esc(d.qualification)} · ${esc(state.departments.find(x=>x.id===d.departmentId)?.name||'Unassigned')}</small><small>${formatTime(d.start)} – ${formatTime(d.end)}</small></div><div class="actions"><button class="secondary" data-edit="${esc(d.id)}">Edit</button><button class="secondary danger" data-delete="${esc(d.id)}">Delete</button></div></div>`).join('')||'<div class="empty">No doctors found.</div>';}
 function renderDepartments(){$('#department-list').innerHTML=state.departments.map((d,i)=>`<div class="data-row"><div><strong>${esc(d.name)}</strong><small>${state.doctors.filter(x=>x.departmentId===d.id).length} doctors</small></div><div class="actions"><button class="secondary" data-dep-move="${esc(d.id)}" data-dir="-1" ${i===0?'disabled':''}>↑</button><button class="secondary" data-dep-move="${esc(d.id)}" data-dir="1" ${i===state.departments.length-1?'disabled':''}>↓</button><button class="secondary" data-edit="${esc(d.id)}">Edit</button><button class="secondary danger" data-delete="${esc(d.id)}">Delete</button></div></div>`).join('')||'<div class="empty">No departments yet.</div>';}
@@ -226,7 +226,136 @@ $('#new-doctor').onclick=()=>doctorModal();$('#doctor-search').oninput=renderDoc
 $('#new-department').onclick=()=>departmentModal();$('#department-list').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;if(b.dataset.edit)departmentModal(b.dataset.edit);if(b.dataset.depMove){const i=state.departments.findIndex(x=>x.id===b.dataset.depMove),j=i+Number(b.dataset.dir);[state.departments[i],state.departments[j]]=[state.departments[j],state.departments[i]];persist();renderDepartments();}if(b.dataset.delete){if(state.doctors.some(x=>x.departmentId===b.dataset.delete)||state.draft.entries.some(x=>x.departmentId===b.dataset.delete)){toast('Move or remove doctors from this department first.');return;}if(confirm('Delete this department?')){state.departments=state.departments.filter(x=>x.id!==b.dataset.delete);persist();renderDepartments();}}};
 $('#history-list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const h=state.history.find(x=>x.id===(b.dataset.open||b.dataset.duplicate||b.dataset.delete));if(!h)return;if(b.dataset.delete){if(confirm('Delete this saved poster?')){state.history=state.history.filter(x=>x.id!==h.id);persist();renderHistory();}}else if(confirm('Replace the current editor draft with this saved poster?')){state.draft=copy(h.poster);if(b.dataset.duplicate)state.draft.date=today();persist();tab('editor');}};
 $('#close-modal').onclick=$('#cancel-modal').onclick=()=>$('#modal').close();$('#modal-form').onsubmit=e=>{e.preventDefault();if(modalAction(new FormData(e.target))!==false)$('#modal').close();};
+function resetWorkspace() {
+  state = initial();
+  tab('editor');
+}
+
+$('#clear-data').onclick = () => {
+  const confirmed = confirm('Delete this browser’s saved doctors, departments, current draft, and poster history? The editor will reopen with the starter data.');
+  if (!confirmed) return;
+
+  try {
+    localStorage.removeItem(KEY);
+  } catch (error) {
+    console.warn(error);
+    toast('Could not clear this browser’s saved data.');
+    return;
+  }
+
+  resetWorkspace();
+  toast('Saved workspace data cleared.');
+};
+
+window.addEventListener('storage', event => {
+  if (event.storageArea === localStorage && event.key === KEY && event.newValue === null) {
+    resetWorkspace();
+    toast('Saved workspace data cleared in another tab.');
+  }
+});
+
 $('#backup').onclick=()=>downloadBlob(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),`OP-studio-backup-${today()}.json`);$('#restore').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{const obj=JSON.parse(await file.text());if(!valid(obj))throw Error('Invalid backup format');if(confirm('Replace all workspace data with this backup?')){state=migrateWorkspace(obj);persist();tab('editor');toast('Backup restored');}}catch(err){toast('Could not restore: '+err.message);}};
+const schedule = $('#schedule');
+let doctorGesture = null;
+let suppressHandleClick = false;
+
+schedule.addEventListener('contextmenu', event => {
+  if (event.target.closest('[data-drag-doctor]')) event.preventDefault();
+});
+
+schedule.addEventListener('pointerdown', event => {
+  const handle = event.target.closest('[data-drag-doctor]');
+  if (!handle || !event.isPrimary || event.button !== 0) return;
+  suppressHandleClick = false;
+  const row = handle.closest('[data-entry]');
+  const bounds = row.getBoundingClientRect();
+  const gesture = {
+    handle, row, pointer: event.pointerId, x: event.clientX, y: event.clientY,
+    centerOffset: bounds.top + bounds.height / 2 - event.clientY,
+    axis: null, active: false, target: null, position: null, dx: 0
+  };
+  doctorGesture = gesture;
+  handle.setPointerCapture(event.pointerId);
+  gesture.timer = setTimeout(() => {
+    gesture.active = true;
+    suppressHandleClick = true;
+    row.classList.add('doctor-held');
+  }, 300);
+});
+
+schedule.addEventListener('pointermove', event => {
+  const gesture = doctorGesture;
+  if (!gesture || gesture.pointer !== event.pointerId) return;
+  const dx = event.clientX - gesture.x;
+  const dy = event.clientY - gesture.y;
+  if (!gesture.active) {
+    if (Math.hypot(dx, dy) > 10) {
+      suppressHandleClick = true;
+      finishDoctorGesture(event, false);
+    }
+    return;
+  }
+
+  if (!gesture.axis && Math.hypot(dx, dy) >= 12) {
+    gesture.axis = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
+  }
+  if (gesture.axis === 'horizontal') {
+    gesture.dx = dx;
+    gesture.row.style.setProperty('--swipe-x', Math.max(-120, Math.min(120, dx)) + 'px');
+    gesture.row.classList.toggle('doctor-remove-ready', Math.abs(dx) >= 76);
+  } else if (gesture.axis === 'vertical') {
+    gesture.target?.classList.remove('doctor-drop-before', 'doctor-drop-after');
+    const rows = [...gesture.row.parentElement.querySelectorAll('[data-entry]')];
+    const center = event.clientY + gesture.centerOffset;
+    const others = rows.filter(row => row !== gesture.row);
+    const position = others.findIndex(row => {
+      const bounds = row.getBoundingClientRect();
+      return center < bounds.top + bounds.height / 2;
+    });
+    gesture.position = position < 0 ? others.length : position;
+    gesture.target = position < 0 ? others.at(-1) : others[position];
+    if (gesture.position !== rows.indexOf(gesture.row)) {
+      gesture.target?.classList.add(position < 0 ? 'doctor-drop-after' : 'doctor-drop-before');
+    }
+  }
+});
+
+function finishDoctorGesture(event, commit) {
+  const gesture = doctorGesture;
+  if (!gesture || gesture.pointer !== event.pointerId) return;
+  doctorGesture = null;
+  clearTimeout(gesture.timer);
+  gesture.row.classList.remove('doctor-held', 'doctor-remove-ready');
+  gesture.row.style.removeProperty('--swipe-x');
+  gesture.target?.classList.remove('doctor-drop-before', 'doctor-drop-after');
+  if (!commit || !gesture.active) return;
+
+  const remove = gesture.axis === 'horizontal' && Math.abs(gesture.dx) >= 76;
+  if (!remove && gesture.position === null) return;
+  const groupsInOrder = groups();
+  const id = gesture.row.dataset.entry;
+  const group = groupsInOrder.find(group => group.entries.some(entry => entry.id === id));
+  if (!group) return;
+
+  const index = group.entries.findIndex(entry => entry.id === id);
+  if (!remove && index === gesture.position) return;
+  const [doctor] = group.entries.splice(index, 1);
+  if (!remove) group.entries.splice(gesture.position, 0, doctor);
+  state.draft.entries = groupsInOrder.flatMap(group => group.entries);
+  update();
+  if (remove) toast(doctor.name + ' removed from poster.');
+}
+schedule.addEventListener('pointerup', event => finishDoctorGesture(event, true));
+schedule.addEventListener('pointercancel', event => finishDoctorGesture(event, false));
+schedule.addEventListener('lostpointercapture', event => finishDoctorGesture(event, false));
+schedule.addEventListener('click', event => {
+  const handle = event.target.closest('[data-drag-doctor]');
+  if (!handle || (event.detail && suppressHandleClick)) return;
+  const open = handle.getAttribute('aria-expanded') === 'true';
+  handle.setAttribute('aria-expanded', String(!open));
+  handle.closest('[data-entry]').classList.toggle('doctor-actions-open', !open);
+});
+
 const editorSteps = $$('.editor-shortcuts button');
 for (const button of editorSteps) {
   button.addEventListener('click', () => {
