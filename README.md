@@ -16,7 +16,7 @@ The extracted editor can use the background images packaged in the ZIP. To see l
 
 ## Daily workflow
 - Select the date and available doctors in the Editor. Edit OP start/end time for the selected day; overnight timings are allowed.
-- Add or update reusable doctors and departments in the library. Reorder active groups and doctors using the arrows in the Editor.
+- Add, edit or delete temporary doctors and departments in the library. Permanent records are read from GitHub. Reorder active groups and doctors using the arrows in the Editor.
 - Select a template, text colour and background independently. Text colour affects only the generated poster text. The canvas automatically adjusts card height and font sizes, and warns about crowded content.
 - Download a 12 × 16 inch portrait PNG or JPG at 300 DPI (3,600 × 4,800 px). Save to History to reuse a schedule later.
 - Export JSON backups from Settings; restore to move to another browser/device.
@@ -24,11 +24,11 @@ The extracted editor can use the background images packaged in the ZIP. To see l
 ## Design files
 - `index.html`: editor, doctor library, departments, history and settings interface.
 - `css/style.css`: responsive interface styling.
-- `js/starter-data.js`: editable doctor and department lists for new workspaces. Use unique IDs and match each doctor’s departmentId to a department ID. Existing browser workspaces can be edited through the Doctors and Departments tabs.
+- `js/starter-data.js`: authoritative shared permanent doctor and department lists. Keep the window.starterData assignment, use unique stable IDs, and match each doctor’s departmentId to a department ID. Empty OP times are permitted. Commit changes to main; after Pages deploys, open browsers check for updates on open, focus, and approximately every minute while visible.
 - `js/app.js`: local storage, management and Canvas poster renderer. The theme and template definitions are at the top of the file.
 - Put complete poster images directly in `assets/backgrounds/` and commit them to `main`. The Pages workflow lists JPG, JPEG, PNG, and WebP files automatically, including uppercase extensions. If publishing with **Deploy from a branch**, update `assets/backgrounds/gallery.json` manually. New posters start without a selected background.
 
-The initial doctor names and qualifications were transcribed from a small reference image and should be verified by the hospital before publishing. In particular, the second doctor's full qualifications were not legible enough to reproduce confidently. Use a 3,600 by 4,800 px image with the footer included. Older drafts with a preset or uploaded background need a new folder image selected. Data is local to the browser and does not sync.
+The initial doctor names and qualifications were transcribed from a small reference image and should be verified by the hospital before publishing. In particular, the second doctor's full qualifications were not legible enough to reproduce confidently. Use a 3,600 by 4,800 px image with the footer included. Older drafts with a preset or uploaded background need a new folder image selected. Temporary doctors, temporary departments, poster drafts and history are browser-local (backups can transfer them). Permanent records are never stored in the local workspace and cannot be overwritten by it. Duplicate temporary records matching a permanent ID or name/department are consolidated in favor of the GitHub record. The v1 migration keeps identifiable browser-generated records, drafts and valid history; old GitHub records and local edits to permanent profiles are not imported as temporary doctors. Old poster history remains a snapshot.
 
 ## Validation
-JavaScript passed syntax validation. An inline Chromium test (with mock storage and image assets) exercised adding/removing doctors, changing template/theme, saving history, creating departments/doctors and downloading a PNG. Localhost/file navigation and external font loading could not be verified in the restricted test environment. Check Anek Malayalam rendering and actual persistence on your browser before production use.
+Run `node tests/storage-sync.test.cjs` to exercise the storage and sync logic with simulated browser contexts, then open the app in a modern browser and check that GitHub and temporary doctors are shown separately and both can be selected. Refresh the browser after adding a temporary doctor; it should remain, while permanent data should match the latest deployed file.

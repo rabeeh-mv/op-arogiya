@@ -1,6 +1,6 @@
 'use strict';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const KEY='op-studio-v1';
+const KEY='op-studio-v2';
 const uid=()=>globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36).slice(2);
 const copy=x=>JSON.parse(JSON.stringify(x));
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -63,24 +63,132 @@ async function discoverBackgrounds() {
     status.textContent = 'Could not load the background list. Check the latest site deployment.';
   }
 }
-const {departments, doctors} = starterData;
+const LEGACY_KEY = 'op-studio-v1';
+const SOURCE_URL = 'js/starter-data.js';
+const str = x => typeof x === 'string';
+const validTime = x => str(x) && (x === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(x));
+const validDepartment = x => x && str(x.id) && !!x.id && str(x.name) && !!x.name.trim();
+const validDoctor = x => x && str(x.id) && !!x.id && str(x.name) && !!x.name.trim() && str(x.qualification) && str(x.departmentId) && validTime(x.start) && validTime(x.end);
+const validEntry = x => validDoctor(x) && str(x.doctorId) && str(x.departmentName);
+const validPoster = x => x && str(x.date) && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && !isNaN(new Date(x.date)) && str(x.heading) && Object.hasOwn(templates,x.template) && Object.hasOwn(themes,x.theme) && (x.background===null || galleryFilename(x.background) || legacyBackgrounds.includes(x.background)) && Array.isArray(x.entries) && x.entries.every(validEntry);
+const uniqueIds = list => new Set(list.map(x=>x.id)).size === list.length;
+const validMaster = x => x && Array.isArray(x.doctors) && Array.isArray(x.departments) && x.doctors.every(validDoctor) && x.departments.every(validDepartment) && uniqueIds(x.doctors) && uniqueIds(x.departments);
+const norm = x => x.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+const sameDoctor = (a,b) => a.id===b.id || (norm(a.name)===norm(b.name) && a.departmentId===b.departmentId);
+// The initial script is loaded by index.html; refreshes load this same editable file.
+let master = validMaster(window.starterData) ? copy(window.starterData) : {doctors:[],departments:[]};
 function entry(d,deps){return {id:uid(),doctorId:d.id,name:d.name,qualification:d.qualification,departmentId:d.departmentId,departmentName:deps.find(x=>x.id===d.departmentId)?.name||'Other',start:d.start,end:d.end};}
-function initial(){return {doctors:copy(doctors),departments:copy(departments),draft:{date:today(),heading:'O.P സേവനങ്ങൾ',template:'classic',theme:'teal',background:null,entries:doctors.map(d=>entry(d,departments))},history:[],assets:{background:null}};}
-function valid(s){const str=x=>typeof x==='string';const time=x=>str(x)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);const dep=x=>x&&str(x.id)&&str(x.name);const doc=x=>x&&str(x.id)&&str(x.name)&&str(x.qualification)&&str(x.departmentId)&&time(x.start)&&time(x.end);const e=x=>doc(x)&&str(x.doctorId)&&str(x.departmentName);const p=x=>x&&str(x.date)&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&!isNaN(new Date(x.date))&&str(x.heading)&&Object.hasOwn(templates,x.template)&&Object.hasOwn(themes,x.theme)&&(x.background===null||galleryFilename(x.background)||legacyBackgrounds.includes(x.background))&&Array.isArray(x.entries)&&x.entries.every(e);const asset=x=>x===null||(str(x)&&/^data:image\/(png|jpeg|webp);base64,/.test(x));return !!(s&&Array.isArray(s.doctors)&&s.doctors.every(doc)&&Array.isArray(s.departments)&&s.departments.every(dep)&&p(s.draft)&&Array.isArray(s.history)&&s.history.every(h=>h&&str(h.id)&&p(h.poster))&&s.assets&&asset(s.assets.background));}
-function migrateWorkspace(workspace) {
-  for (const poster of [workspace.draft, ...workspace.history.map(item => item.poster)]) {
-    if (legacyBackgrounds.includes(poster.background)) {
-      poster.background = null;
-    }
-  }
-  workspace.assets = {background: workspace.assets.background};
-  return workspace;
+function initial(){return {temporaryDoctors:[],temporaryDepartments:[],doctors:[],departments:[],draft:{date:today(),heading:'O.P സേവനങ്ങൾ',template:'classic',theme:'teal',background:null,entries:[]},history:[],assets:{background:null}};}
+// Old browser-created IDs came from uid(). Never migrate obsolete GitHub IDs (e.g. d5).
+const legacyLocalId = id => /^local-/.test(id) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || /^[a-z0-9]{14,}$/.test(id) && /\d/.test(id) && /[a-z]/.test(id);
+function readWorkspace(raw) {
+  if (!raw || typeof raw !== 'object') throw Error('Invalid workspace');
+  const fresh = initial();
+  const legacy = !Array.isArray(raw.temporaryDoctors) && Array.isArray(raw.doctors) && Array.isArray(raw.departments);
+  if (!legacy && (!Array.isArray(raw.temporaryDoctors) || !Array.isArray(raw.temporaryDepartments))) throw Error('Invalid workspace');
+  // Import only identifiable local creations from the legacy full-library snapshot.
+  fresh.temporaryDoctors = (legacy ? raw.doctors.filter(d=>d && str(d.id) && legacyLocalId(d.id)) : raw.temporaryDoctors).filter(validDoctor);
+  fresh.temporaryDepartments = (legacy ? raw.departments.filter(d=>d && str(d.id) && legacyLocalId(d.id)) : raw.temporaryDepartments).filter(validDepartment);
+  if (validPoster(raw.draft)) fresh.draft = copy(raw.draft);
+  if (Array.isArray(raw.history)) fresh.history = copy(raw.history.filter(h=>h && str(h.id) && validPoster(h.poster)));
+  for (const poster of [fresh.draft,...fresh.history.map(h=>h.poster)]) if (legacyBackgrounds.includes(poster.background)) poster.background=null;
+  return fresh;
 }
-let state=initial();try{const raw=localStorage.getItem(KEY);if(raw){const saved=JSON.parse(raw);if(valid(saved))state=migrateWorkspace(saved);}}catch(e){console.warn(e);}
+let state=initial();
+let restoredLegacy=false;
+try {
+  const raw=localStorage.getItem(KEY);
+  const legacy=raw===null ? localStorage.getItem(LEGACY_KEY) : null;
+  if (raw!==null || legacy!==null) {
+    state=readWorkspace(JSON.parse(raw??legacy));
+    restoredLegacy=raw===null;
+  }
+} catch(e){console.warn('Could not load local workspace',e);}
+function isPermanentDoctor(id){return master.doctors.some(d=>d.id===id);}
+function isPermanentDepartment(id){return master.departments.some(d=>d.id===id);}
+function mergeLibrary() {
+  const deps=copy(master.departments);
+  const depAliases=new Map();
+  state.temporaryDepartments=state.temporaryDepartments.filter(d=>{
+    const match=deps.find(x=>x.id===d.id || norm(x.name)===norm(d.name));
+    if(match){depAliases.set(d.id,match.id);return false;}
+    deps.push(copy(d));return true;
+  });
+  for(const d of state.temporaryDoctors) if(depAliases.has(d.departmentId)) d.departmentId=depAliases.get(d.departmentId);
+  const combined=copy(master.doctors);
+  const aliases=new Map();
+  state.temporaryDoctors=state.temporaryDoctors.filter(d=>{
+    const match=combined.find(x=>sameDoctor(x,d));
+    if(match){aliases.set(d.id,match.id);return false;}
+    combined.push(copy(d));return true;
+  });
+  state.departments=deps;
+  state.doctors=combined;
+  // Keep today's hand-entered times, but update the linked profiles. Saved history stays a snapshot.
+  const seen=new Set();
+  state.draft.entries=state.draft.entries.flatMap(e=>{
+    const id=aliases.get(e.doctorId)||e.doctorId;
+    if(seen.has(id))return [];
+    seen.add(id);
+    const d=combined.find(x=>x.id===id);
+    if(!d)return [e]; // preserve a manually selected historical doctor in the current poster
+    return [{...e,doctorId:id,name:d.name,qualification:d.qualification,departmentId:d.departmentId,departmentName:deps.find(x=>x.id===d.departmentId)?.name||'Other'}];
+  });
+}
+const localBeforeMerge=JSON.stringify([state.temporaryDoctors,state.temporaryDepartments,state.draft]);
+mergeLibrary();
+const localChangedOnLoad=localBeforeMerge!==JSON.stringify([state.temporaryDoctors,state.temporaryDepartments,state.draft]);
 let toastTimer;function toast(message){const t=$('#toast');t.textContent=message;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),3300);}
-function persist(){try{localStorage.setItem(KEY,JSON.stringify(state));return true;}catch(e){toast('Storage unavailable or full. Export a backup to retain your changes.');return false;}}
+function localSnapshot(){return {version:2,temporaryDoctors:state.temporaryDoctors,temporaryDepartments:state.temporaryDepartments,draft:state.draft,history:state.history,assets:state.assets};}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(localSnapshot()));return true;}catch(e){toast('Storage unavailable or full. Export a backup to retain your changes.');return false;}}
+if(restoredLegacy||localChangedOnLoad)persist();
+let syncPromise=null,lastSyncAttempt=0;
+function syncMaster(force=false){
+  if(location.protocol==='file:'){
+    $('#library-status').textContent='Local files · reopen after editing starter-data.js.';
+    return Promise.resolve();
+  }
+  if(syncPromise)return syncPromise;
+  if(!force && Date.now()-lastSyncAttempt<5000)return Promise.resolve();
+  lastSyncAttempt=Date.now();
+  const status=$('#library-status');
+  status.textContent='Checking GitHub data…';
+  syncPromise=new Promise(resolve=>{
+    const script=document.createElement('script');
+    script.src=SOURCE_URL+'?sync='+Date.now();
+    // A failed script must not look like a successful refresh of the old value.
+    window.starterData=undefined;
+    let timer,done=false;
+    const finish=success=>{
+      if(done)return;done=true;
+      clearTimeout(timer);script.remove();
+      if(success && validMaster(window.starterData)){
+        const incoming=copy(window.starterData);
+        const changed=JSON.stringify(incoming)!==JSON.stringify(master);
+        master=incoming;
+        if(changed){
+          // Keep a draft’s custom timings and avoid overwriting local storage unless reconciliation changed it.
+          const before=JSON.stringify(localSnapshot());
+          mergeLibrary();
+          if(before!==JSON.stringify(localSnapshot()))persist();
+          if(doctorGesture)finishDoctorGesture({pointerId:doctorGesture.pointer},false);
+          renderDoctors();renderDepartments();renderSchedule();draw();
+        }
+        status.textContent='GitHub data up to date · '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+      }else{
+        status.textContent='Could not refresh GitHub data. Showing the last loaded list; retrying automatically.';
+      }
+      syncPromise=null;resolve();
+    };
+    script.onload=()=>finish(true);
+    script.onerror=()=>finish(false);
+    timer=setTimeout(()=>finish(false),15000);
+    document.head.append(script);
+  });
+  return syncPromise;
+}
 function tab(id){$$('.page').forEach(e=>e.classList.toggle('active',e.id===id));$$('.topbar nav button').forEach(e=>e.classList.toggle('active',e.dataset.tab===id));if(id==='editor')renderEditor();if(id==='doctors')renderDoctors();if(id==='departments')renderDepartments();if(id==='history')renderHistory();window.scrollTo(0,0);}
-function formatTime(t){const [h,m]=t.split(':').map(Number);return `${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}`;}
+function formatTime(t){if(t==='')return '—';const [h,m]=t.split(':').map(Number);return `${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}`;}
 function formatDate(d){const a=d.split('-').map(Number);const date=new Date(Date.UTC(a[0],a[1]-1,a[2]));const months=['ജനുവരി','ഫെബ്രുവരി','മാർച്ച്','ഏപ്രിൽ','മേയ്','ജൂൺ','ജൂലൈ','ഓഗസ്റ്റ്','സെപ്റ്റംബർ','ഒക്ടോബർ','നവംബർ','ഡിസംബർ'];const days=['ഞായർ','തിങ്കൾ','ചൊവ്വ','ബുധൻ','വ്യാഴം','വെള്ളി','ശനി'];return `${a[0]} ${months[a[1]-1]} ${a[2]} ${days[date.getUTCDay()]}`;}
 function groups(){const g=[];for(const e of state.draft.entries){let x=g.find(y=>y.id===e.departmentId);if(!x){x={id:e.departmentId,name:e.departmentName,entries:[]};g.push(x);}x.entries.push(e);}return g;}
 function choice(container,values,current,style){$(container).innerHTML=Object.entries(values).map(([key,val])=>`<button class="choice ${key===current?'active':''}" data-choice="${esc(key)}" aria-pressed="${key===current}"><span class="swatch" style="${style(key,val)}"></span>${esc(val.label||val)}</button>`).join('');}
@@ -88,14 +196,47 @@ function renderBackgrounds() {
   choice('#backgrounds', backgrounds, state.draft.background, backgroundSwatch);
 }
 function renderEditor(){const d=state.draft;$('#date').value=d.date;$('#heading').value=d.heading;choice('#templates',templates,d.template,k=>k==='classic'?'background:linear-gradient(#cef6f6 30%,#00a8b3 30%);':k==='modern'?'background:linear-gradient(90deg,#00a8b3 7%,#e7f8f8 7%,#e7f8f8 32%,white 32%);':'background:linear-gradient(white 85%,#c9dddd 85%);');choice('#themes',themes,d.theme,(k,v)=>`background:linear-gradient(90deg,${v.dark} 50%,${v.onDark} 50%)`);renderBackgrounds();renderSchedule();draw();loadAssets();}
-function renderSchedule(){const selected=state.draft.entries.map(e=>e.doctorId);const opts=state.doctors.filter(d=>!selected.includes(d.id));$('#doctor-picker').innerHTML='<option value="">Select a doctor…</option>'+opts.map(d=>`<option value="${esc(d.id)}">${esc(d.name)} — ${esc(state.departments.find(x=>x.id===d.departmentId)?.name||'')}</option>`).join('');$('#doctor-count').textContent=`${selected.length} doctors`;$('#schedule').innerHTML=groups().map((g,i,gs)=>`<div class="group"><div class="group-head"><span>${esc(g.name)}</span><span><button class="icon-button" data-group="${esc(g.id)}" data-dir="-1" title="Move department up" ${i===0?'disabled':''}>↑</button><button class="icon-button" data-group="${esc(g.id)}" data-dir="1" title="Move department down" ${i===gs.length-1?'disabled':''}>↓</button></span></div>${g.entries.map((e,j)=>`<div class="schedule-row" data-entry="${esc(e.id)}"><div class="schedule-name"><strong>${esc(e.name)}</strong><button type="button" class="icon-button doctor-drag" data-drag-doctor aria-label="Reorder or remove ${esc(e.name)}" aria-expanded="false" aria-describedby="doctor-gesture-help">⠿</button><span class="doctor-row-actions"><button class="icon-button" data-move="-1" title="Move doctor up" ${j===0?'disabled':''}>↑</button><button class="icon-button" data-move="1" title="Move doctor down" ${j===g.entries.length-1?'disabled':''}>↓</button><button class="icon-button" data-remove title="Remove doctor" aria-label="Remove doctor">×</button></span></div><div class="qual">${esc(e.qualification)}</div><div class="times"><label>From<input type="time" data-time="start" value="${esc(e.start)}" required></label><label>To<input type="time" data-time="end" value="${esc(e.end)}" required></label></div></div>`).join('')}</div>`).join('')||'<div class="empty">No doctors selected. Add one from the library.</div>';}
+function renderSchedule(){const currentPicker=$('#doctor-picker').value;const selected=state.draft.entries.map(e=>e.doctorId);const opts=state.doctors.filter(d=>!selected.includes(d.id));$('#doctor-picker').innerHTML='<option value="">Select a doctor…</option>'+opts.map(d=>`<option value="${esc(d.id)}">${esc(d.name)} — ${esc(state.departments.find(x=>x.id===d.departmentId)?.name||'')}${isPermanentDoctor(d.id)?'':' (Temporary)'}</option>`).join('');if(opts.some(d=>d.id===currentPicker))$('#doctor-picker').value=currentPicker;$('#doctor-count').textContent=`${selected.length} doctors`;$('#schedule').innerHTML=groups().map((g,i,gs)=>`<div class="group"><div class="group-head"><span>${esc(g.name)}</span><span><button class="icon-button" data-group="${esc(g.id)}" data-dir="-1" title="Move department up" ${i===0?'disabled':''}>↑</button><button class="icon-button" data-group="${esc(g.id)}" data-dir="1" title="Move department down" ${i===gs.length-1?'disabled':''}>↓</button></span></div>${g.entries.map((e,j)=>`<div class="schedule-row" data-entry="${esc(e.id)}"><div class="schedule-name"><strong>${esc(e.name)}</strong><button type="button" class="icon-button doctor-drag" data-drag-doctor aria-label="Reorder or remove ${esc(e.name)}" aria-expanded="false" aria-describedby="doctor-gesture-help">⠿</button><span class="doctor-row-actions"><button class="icon-button" data-move="-1" title="Move doctor up" ${j===0?'disabled':''}>↑</button><button class="icon-button" data-move="1" title="Move doctor down" ${j===g.entries.length-1?'disabled':''}>↓</button><button class="icon-button" data-remove title="Remove doctor" aria-label="Remove doctor">×</button></span></div><div class="qual">${esc(e.qualification)}</div><div class="times"><label>From<input type="time" data-time="start" value="${esc(e.start)}" required></label><label>To<input type="time" data-time="end" value="${esc(e.end)}" required></label></div></div>`).join('')}</div>`).join('')||'<div class="empty">No doctors selected. Add one from the library.</div>';}
 function update(){persist();renderEditor();}
-function renderDoctors(){const q=$('#doctor-search').value.toLowerCase();$('#doctor-list').innerHTML=state.doctors.filter(d=>`${d.name} ${d.qualification} ${state.departments.find(x=>x.id===d.departmentId)?.name}`.toLowerCase().includes(q)).map(d=>`<div class="data-row"><div><strong>${esc(d.name)}</strong><small>${esc(d.qualification)} · ${esc(state.departments.find(x=>x.id===d.departmentId)?.name||'Unassigned')}</small><small>${formatTime(d.start)} – ${formatTime(d.end)}</small></div><div class="actions"><button class="secondary" data-edit="${esc(d.id)}">Edit</button><button class="secondary danger" data-delete="${esc(d.id)}">Delete</button></div></div>`).join('')||'<div class="empty">No doctors found.</div>';}
-function renderDepartments(){$('#department-list').innerHTML=state.departments.map((d,i)=>`<div class="data-row"><div><strong>${esc(d.name)}</strong><small>${state.doctors.filter(x=>x.departmentId===d.id).length} doctors</small></div><div class="actions"><button class="secondary" data-dep-move="${esc(d.id)}" data-dir="-1" ${i===0?'disabled':''}>↑</button><button class="secondary" data-dep-move="${esc(d.id)}" data-dir="1" ${i===state.departments.length-1?'disabled':''}>↓</button><button class="secondary" data-edit="${esc(d.id)}">Edit</button><button class="secondary danger" data-delete="${esc(d.id)}">Delete</button></div></div>`).join('')||'<div class="empty">No departments yet.</div>';}
+function renderDoctors(){
+  const q=$('#doctor-search').value.toLowerCase();
+  const matches=d=>`${d.name} ${d.qualification} ${state.departments.find(x=>x.id===d.departmentId)?.name||''}`.toLowerCase().includes(q);
+  const row=(d,local)=>`<div class="data-row"><div><strong>${esc(d.name)}</strong><small>${esc(d.qualification)} · ${esc(state.departments.find(x=>x.id===d.departmentId)?.name||'Unassigned')}</small><small>${d.start||d.end?formatTime(d.start)+' – '+formatTime(d.end):'OP time not set'}</small></div>${local?`<div class="actions"><button class="secondary" data-edit="${esc(d.id)}">Edit</button><button class="secondary danger" data-delete="${esc(d.id)}">Delete</button></div>`:''}</div>`;
+  const section=(title,description,list,local)=>`<div class="library-section"><div class="library-heading"><h2>${title}</h2><span class="count">${list.length}</span></div><p class="muted">${description}</p>${list.filter(matches).map(d=>row(d,local)).join('')||'<div class="empty">No matching doctors.</div>'}</div>`;
+  $('#doctor-list').innerHTML=section('Permanent doctors','Shared GitHub data · edit starter-data.js to update everyone.',master.doctors,false)+section('Temporary doctors','Saved in this browser only · add, edit or delete here.',state.temporaryDoctors,true);
+}
+function renderDepartments(){
+  const row=(d,local,i,list)=>`<div class="data-row"><div><strong>${esc(d.name)}</strong><small>${state.doctors.filter(x=>x.departmentId===d.id).length} doctors</small></div>${local?`<div class="actions"><button class="secondary" data-dep-move="${esc(d.id)}" data-dir="-1" ${i===0?'disabled':''}>↑</button><button class="secondary" data-dep-move="${esc(d.id)}" data-dir="1" ${i===list.length-1?'disabled':''}>↓</button><button class="secondary" data-edit="${esc(d.id)}">Edit</button><button class="secondary danger" data-delete="${esc(d.id)}">Delete</button></div>`:''}</div>`;
+  const section=(title,description,list,local)=>`<div class="library-section"><div class="library-heading"><h2>${title}</h2><span class="count">${list.length}</span></div><p class="muted">${description}</p>${list.map((d,i)=>row(d,local,i,list)).join('')||'<div class="empty">No departments.</div>'}</div>`;
+  $('#department-list').innerHTML=section('Permanent departments','Shared GitHub data.',master.departments,false)+section('Temporary departments','Saved in this browser only.',state.temporaryDepartments,true);
+}
 function renderHistory(){$('#history-list').innerHTML=state.history.map(h=>`<div class="data-row"><div><strong>${esc(formatDate(h.poster.date))}</strong><small>${h.poster.entries.length} doctors · ${esc(templates[h.poster.template])} · ${esc(themes[h.poster.theme].label)}</small></div><div class="actions"><button class="secondary" data-open="${esc(h.id)}">Open</button><button class="secondary" data-duplicate="${esc(h.id)}">Duplicate for today</button><button class="secondary danger" data-delete="${esc(h.id)}">Delete</button></div></div>`).join('')||'<div class="empty">No saved posters. Save a poster from the editor.</div>';}
 let modalAction;function modal(title,fields,action){$('#modal-title').textContent=title;$('#modal-fields').innerHTML=fields;modalAction=action;$('#modal').showModal();}
-function doctorModal(id){if(!state.departments.length){toast('Create a department first.');return;}const d=state.doctors.find(x=>x.id===id)||{name:'',qualification:'',departmentId:state.departments[0].id,start:'09:00',end:'13:00'};modal(id?'Edit doctor':'New doctor',`<label for="m-name">Doctor name</label><input class="ml" id="m-name" name="name" value="${esc(d.name)}" required maxlength="100"><label for="m-qual">Qualification</label><input id="m-qual" name="qualification" value="${esc(d.qualification)}" maxlength="150"><label for="m-dep">Department</label><select class="ml" id="m-dep" name="departmentId">${state.departments.map(x=>`<option value="${esc(x.id)}" ${x.id===d.departmentId?'selected':''}>${esc(x.name)}</option>`).join('')}</select><label for="m-start">Default start time</label><input type="time" id="m-start" name="start" value="${d.start}" required><label for="m-end">Default end time</label><input type="time" id="m-end" name="end" value="${d.end}" required>`,f=>{const obj={id:id||uid(),...Object.fromEntries(f)};obj.name=obj.name.trim();obj.qualification=obj.qualification.trim();if(!obj.name){toast('Enter a doctor name.');return false;}if(id){state.doctors=state.doctors.map(x=>x.id===id?obj:x);state.draft.entries=state.draft.entries.map(e=>e.doctorId===id?{...e,name:obj.name,qualification:obj.qualification,departmentId:obj.departmentId,departmentName:state.departments.find(x=>x.id===obj.departmentId).name}:e);}else state.doctors.push(obj);persist();renderDoctors();toast('Doctor saved');});}
-function departmentModal(id){const d=state.departments.find(x=>x.id===id);modal(id?'Edit department':'New department',`<label for="m-department">Department name</label><input class="ml" id="m-department" name="name" value="${esc(d?.name||'')}" required maxlength="80">`,f=>{const name=f.get('name').trim();if(!name||state.departments.some(x=>x.name===name&&x.id!==id)){toast('Enter a unique department name.');return false;}if(d){d.name=name;state.draft.entries.forEach(e=>{if(e.departmentId===id)e.departmentName=name;});}else state.departments.push({id:uid(),name});persist();renderDepartments();toast('Department saved');});}
+function doctorModal(id){
+  if(id && isPermanentDoctor(id))return;
+  if(!state.departments.length){toast('Create a department first.');return;}
+  const d=state.temporaryDoctors.find(x=>x.id===id)||{name:'',qualification:'',departmentId:state.departments[0].id,start:'',end:''};
+  modal(id?'Edit temporary doctor':'New temporary doctor',`<label for="m-name">Doctor name</label><input class="ml" id="m-name" name="name" value="${esc(d.name)}" required maxlength="100"><label for="m-qual">Qualification</label><input id="m-qual" name="qualification" value="${esc(d.qualification)}" maxlength="150"><label for="m-dep">Department</label><select class="ml" id="m-dep" name="departmentId">${state.departments.map(x=>`<option value="${esc(x.id)}" ${x.id===d.departmentId?'selected':''}>${esc(x.name)}</option>`).join('')}</select><label for="m-start">Default start time (optional)</label><input type="time" id="m-start" name="start" value="${esc(d.start)}"><label for="m-end">Default end time (optional)</label><input type="time" id="m-end" name="end" value="${esc(d.end)}">`,f=>{
+    const obj={id:id||'local-'+uid(),...Object.fromEntries(f)};
+    obj.name=obj.name.trim();obj.qualification=obj.qualification.trim();
+    if(!validDoctor(obj)||!state.departments.some(x=>x.id===obj.departmentId)){toast('Enter a doctor name and valid department.');return false;}
+    if(state.doctors.some(x=>x.id!==obj.id && sameDoctor(x,obj))){toast('This doctor already exists in the library.');return false;}
+    if(id){if(!state.temporaryDoctors.some(x=>x.id===id)){toast('This doctor is no longer temporary.');return false;}state.temporaryDoctors=state.temporaryDoctors.map(x=>x.id===id?obj:x);}
+    else state.temporaryDoctors.push(obj);
+    mergeLibrary();if(persist())toast('Temporary doctor saved on this browser');renderDoctors();renderSchedule();draw();
+  });
+}
+function departmentModal(id){
+  if(id && isPermanentDepartment(id))return;
+  const d=state.temporaryDepartments.find(x=>x.id===id);
+  modal(id?'Edit temporary department':'New temporary department',`<label for="m-department">Department name</label><input class="ml" id="m-department" name="name" value="${esc(d?.name||'')}" required maxlength="80">`,f=>{
+    const name=f.get('name').trim();
+    if(!name||state.departments.some(x=>norm(x.name)===norm(name)&&x.id!==id)){toast('Enter a unique department name.');return false;}
+    if(id){if(!d||!state.temporaryDepartments.some(x=>x.id===id)){toast('This department is no longer temporary.');return false;}d.name=name;}
+    else state.temporaryDepartments.push({id:'local-'+uid(),name});
+    mergeLibrary();if(persist())toast('Temporary department saved on this browser');renderDepartments();renderDoctors();renderSchedule();draw();
+  });
+}
 // Poster renderer: the same canvas is previewed and exported. No screenshot library required.
 const canvas=$('#poster'),ctx=canvas.getContext('2d');const W=1080,H=1440;const font="'Anek Malayalam','Noto Sans Malayalam',sans-serif";let bgImage=null,loadedBackground=null,assetGeneration=0,fontsReady=false,overflow=false;
 function imageLoad(src){return new Promise(resolve=>{if(!src){resolve(null);return;}const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>resolve(null);i.src=location.protocol==='file:' ? (localPosterImages[src] || src) : src;});}
@@ -222,39 +363,53 @@ $('#add-doctor').onclick=()=>{const d=state.doctors.find(x=>x.id===$('#doctor-pi
 $('#schedule').onchange=e=>{const input=e.target.closest('[data-time]');if(!input)return;const item=state.draft.entries.find(x=>x.id===input.closest('[data-entry]').dataset.entry);if(input.value){item[input.dataset.time]=input.value;persist();draw();}else input.value=item[input.dataset.time];};
 $('#schedule').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const g=groups();if(b.dataset.group){const i=g.findIndex(x=>x.id===b.dataset.group),j=i+Number(b.dataset.dir);[g[i],g[j]]=[g[j],g[i]];}else{const id=b.closest('[data-entry]')?.dataset.entry;const group=g.find(x=>x.entries.some(y=>y.id===id));if(!group)return;const i=group.entries.findIndex(x=>x.id===id);if(b.hasAttribute('data-remove'))group.entries.splice(i,1);else if(b.dataset.move){const j=i+Number(b.dataset.move);[group.entries[i],group.entries[j]]=[group.entries[j],group.entries[i]];}}state.draft.entries=g.flatMap(x=>x.entries);update();};
 $('#clear-schedule').onclick=()=>{if(confirm('Remove all doctors from this poster?')){state.draft.entries=[];update();}};$('#save-poster').onclick=()=>{if(!state.draft.entries.length){toast('Add doctors before saving.');return;}state.history.unshift({id:uid(),poster:copy(state.draft)});if(persist())toast('Poster saved to history');};$('#download-png').onclick=()=>exportPoster('png');$('#download-jpg').onclick=()=>exportPoster('jpeg');
-$('#new-doctor').onclick=()=>doctorModal();$('#doctor-search').oninput=renderDoctors;$('#doctor-list').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.edit)doctorModal(b.dataset.edit);if(b.dataset.delete&&confirm('Delete this doctor from the library? Existing poster entries remain.')){state.doctors=state.doctors.filter(x=>x.id!==b.dataset.delete);persist();renderDoctors();}};
-$('#new-department').onclick=()=>departmentModal();$('#department-list').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;if(b.dataset.edit)departmentModal(b.dataset.edit);if(b.dataset.depMove){const i=state.departments.findIndex(x=>x.id===b.dataset.depMove),j=i+Number(b.dataset.dir);[state.departments[i],state.departments[j]]=[state.departments[j],state.departments[i]];persist();renderDepartments();}if(b.dataset.delete){if(state.doctors.some(x=>x.departmentId===b.dataset.delete)||state.draft.entries.some(x=>x.departmentId===b.dataset.delete)){toast('Move or remove doctors from this department first.');return;}if(confirm('Delete this department?')){state.departments=state.departments.filter(x=>x.id!==b.dataset.delete);persist();renderDepartments();}}};
+$('#new-doctor').onclick=()=>doctorModal();$('#doctor-search').oninput=renderDoctors;
+$('#refresh-library').onclick=()=>syncMaster(true);
+$('#doctor-list').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.edit)doctorModal(b.dataset.edit);
+  if(b.dataset.delete && state.temporaryDoctors.some(x=>x.id===b.dataset.delete) && confirm('Delete this temporary doctor? Existing poster entries remain.')){
+    state.temporaryDoctors=state.temporaryDoctors.filter(x=>x.id!==b.dataset.delete);
+    mergeLibrary();persist();renderDoctors();renderSchedule();draw();
+  }
+};
+$('#new-department').onclick=()=>departmentModal();
+$('#department-list').onclick=e=>{
+  const b=e.target.closest('button');if(!b||b.disabled)return;
+  if(b.dataset.edit)departmentModal(b.dataset.edit);
+  if(b.dataset.depMove){
+    const list=state.temporaryDepartments,i=list.findIndex(x=>x.id===b.dataset.depMove),j=i+Number(b.dataset.dir);
+    if(i<0||j<0||j>=list.length)return;
+    [list[i],list[j]]=[list[j],list[i]];mergeLibrary();persist();renderDepartments();
+  }
+  if(b.dataset.delete && state.temporaryDepartments.some(x=>x.id===b.dataset.delete)){
+    if(state.doctors.some(x=>x.departmentId===b.dataset.delete)||state.draft.entries.some(x=>x.departmentId===b.dataset.delete)){toast('Move or remove doctors from this department first.');return;}
+    if(confirm('Delete this temporary department?')){state.temporaryDepartments=state.temporaryDepartments.filter(x=>x.id!==b.dataset.delete);mergeLibrary();persist();renderDepartments();}
+  }
+};
 $('#history-list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const h=state.history.find(x=>x.id===(b.dataset.open||b.dataset.duplicate||b.dataset.delete));if(!h)return;if(b.dataset.delete){if(confirm('Delete this saved poster?')){state.history=state.history.filter(x=>x.id!==h.id);persist();renderHistory();}}else if(confirm('Replace the current editor draft with this saved poster?')){state.draft=copy(h.poster);if(b.dataset.duplicate)state.draft.date=today();persist();tab('editor');}};
 $('#close-modal').onclick=$('#cancel-modal').onclick=()=>$('#modal').close();$('#modal-form').onsubmit=e=>{e.preventDefault();if(modalAction(new FormData(e.target))!==false)$('#modal').close();};
 function resetWorkspace() {
-  state = initial();
-  tab('editor');
+  state=initial();mergeLibrary();tab('editor');
 }
-
-$('#clear-data').onclick = () => {
-  const confirmed = confirm('Delete this browser’s saved doctors, departments, current draft, and poster history? The editor will reopen with the starter data.');
-  if (!confirmed) return;
-
-  try {
-    localStorage.removeItem(KEY);
-  } catch (error) {
-    console.warn(error);
-    toast('Could not clear this browser’s saved data.');
-    return;
-  }
-
-  resetWorkspace();
-  toast('Saved workspace data cleared.');
+$('#clear-data').onclick=()=>{
+  if(!confirm('Delete this browser’s temporary doctors, temporary departments, current draft and poster history? Permanent GitHub doctors will remain.'))return;
+  try{localStorage.removeItem(LEGACY_KEY);localStorage.removeItem(KEY);}catch(error){console.warn(error);toast('Could not clear this browser’s saved data.');return;}
+  resetWorkspace();toast('Local workspace cleared. GitHub data retained.');
 };
-
-window.addEventListener('storage', event => {
-  if (event.storageArea === localStorage && event.key === KEY && event.newValue === null) {
-    resetWorkspace();
-    toast('Saved workspace data cleared in another tab.');
-  }
+window.addEventListener('storage',event=>{
+  if(event.storageArea!==localStorage||event.key!==KEY)return;
+  try {
+    if(event.newValue===null)resetWorkspace();
+    else{state=readWorkspace(JSON.parse(event.newValue));mergeLibrary();renderEditor();renderDoctors();renderDepartments();renderHistory();}
+  } catch(error){console.warn(error);}
 });
-
-$('#backup').onclick=()=>downloadBlob(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),`OP-studio-backup-${today()}.json`);$('#restore').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{const obj=JSON.parse(await file.text());if(!valid(obj))throw Error('Invalid backup format');if(confirm('Replace all workspace data with this backup?')){state=migrateWorkspace(obj);persist();tab('editor');toast('Backup restored');}}catch(err){toast('Could not restore: '+err.message);}};
+$('#backup').onclick=()=>downloadBlob(new Blob([JSON.stringify(localSnapshot(),null,2)],{type:'application/json'}),`OP-studio-backup-${today()}.json`);
+$('#restore').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  try{const obj=readWorkspace(JSON.parse(await file.text()));if(confirm('Replace this browser’s temporary data, draft and history? GitHub doctors will remain unchanged.')){state=obj;mergeLibrary();if(persist())toast('Local backup restored');tab('editor');}}
+  catch(err){toast('Could not restore: '+err.message);}
+};
 const schedule = $('#schedule');
 let doctorGesture = null;
 let suppressHandleClick = false;
@@ -372,14 +527,8 @@ renderEditor();
 discoverBackgrounds();
 loadFont();
 
-// FIX: Start with no doctors selected.
-const originalInitial = initial;
-
-initial = function () {
-    const workspace = originalInitial();
-    workspace.draft.entries = [];
-    return workspace;
-};
-
-state.draft.entries = [];
-renderEditor();
+// The current draft is preserved on reload; new workspaces start empty.
+syncMaster(true);
+setInterval(()=>{if(!document.hidden)syncMaster();},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncMaster();});
+window.addEventListener('focus',()=>syncMaster());

@@ -1,9 +1,9 @@
 
-// Edit the lists below to change the starter data for new workspaces.
+// Edit these shared lists to update permanent doctors and departments in every browser.
 // Keep IDs unique and match each departmentId to a department ID.
 // New doctor timings are left blank where not provided.
 
-const starterData = {
+window.starterData = {
   "departments": [
     {
       "id": "op",
@@ -221,3 +221,4 @@ const starterData = {
     },
   ]
 };
+

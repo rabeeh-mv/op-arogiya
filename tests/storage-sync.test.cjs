@@ -1,0 +1,85 @@
+const vm=require('node:vm'), fs=require('node:fs'), assert=require('node:assert/strict'), crypto=require('node:crypto');
+// Simulated-browser regression test. Run from the repository root with Node.js.
+const app=fs.readFileSync('js/app.js','utf8');
+const source='window.starterData = '+JSON.stringify({
+  departments:[{id:'op',name:'General OP'},{id:'gyn',name:'Gynecology'}],
+  doctors:[
+    {id:'d1',name:'Shared Doctor A',qualification:'MBBS',departmentId:'gyn',start:'09:00',end:'12:00'},
+    {id:'d6',name:'Shared Doctor B',qualification:'MBBS',departmentId:'op',start:'',end:''},
+    {id:'d20',name:'Shared Doctor C',qualification:'MBBS',departmentId:'op',start:'',end:''}
+  ]
+})+';';
+const legacy={doctors:[{id:'d1',name:'OLD PERMANENT',qualification:'old',departmentId:'gyn',start:'',end:''},{id:'d5',name:'REMOVED PERMANENT',qualification:'',departmentId:'op',start:'',end:''},{id:'12345678-1234-4321-8abc-123456789012',name:'Legacy visiting doctor',qualification:'MBBS',departmentId:'op',start:'',end:''}],departments:[{id:'op',name:'Old OP'}],draft:{date:'2026-12-16',heading:'Test',template:'classic',theme:'teal',background:null,entries:[]},history:[],assets:{background:null}};
+const delay=()=>new Promise(r=>setImmediate(r));
+let served=source;
+function instance(storage=new Map()){
+ const els=new Map(), classList={add(){},remove(){},toggle(){},contains(){return false;}};
+ const canvasContext=new Proxy({measureText(t){return {width:String(t).length*4}}},{get(t,p){return p in t?t[p]:(()=>{})}});
+ function element(id=''){return {id,value:'',innerHTML:'',textContent:'',hidden:false,classList,dataset:{},style:{},addEventListener(){},setAttribute(){},querySelector(){return element()},querySelectorAll(){return []},getContext(){return canvasContext},showModal(){this.open=true},close(){this.open=false},remove(){},focus(){},click(){}}}
+ function get(id){if(!els.has(id))els.set(id,element(id));return els.get(id);}
+ const context={console,crypto,localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},location:{protocol:'http:'},document:{querySelector:get,querySelectorAll:()=>[],getElementById:get,createElement:()=>element(),head:{append(el){queueMicrotask(()=>{try{vm.runInContext(served,ctx);el.onload?.()}catch(e){el.onerror?.()}})}},addEventListener(){},hidden:false},fetch:async()=>({ok:true,json:async()=>[]}),setTimeout:(fn,ms)=>ms===15000?setTimeout(fn,ms):0,clearTimeout, setInterval(){},addEventListener(){},scrollTo(){},confirm:()=>true,Intl,Date,Blob,URL,FormData:class{},Image:class{}};
+ context.window=context;
+ const ctx=vm.createContext(context);
+ const run=s=>vm.runInContext(s,ctx);
+ run(served);run(app);
+ return {run,els,storage};
+}
+(async()=>{
+ const a=instance(new Map([['op-studio-v1',JSON.stringify(legacy)]])), b=instance();
+ await delay();
+ assert.equal(a.run('master.doctors.length'),3);
+ assert.equal(a.run('state.draft.entries.length'),0);
+ assert.equal(a.run('state.temporaryDoctors.length'),1);
+ assert.equal(b.run('state.temporaryDoctors.length'),0);
+ a.run('renderDoctors()');
+ assert(!a.els.get('#doctor-list').innerHTML.includes('OLD PERMANENT'));
+ assert(!a.els.get('#doctor-list').innerHTML.includes('REMOVED PERMANENT'));
+ assert(a.els.get('#doctor-list').innerHTML.includes('Legacy visiting doctor'));
+ console.log('PASS legacy migration and isolated browser libraries');
+ a.run("doctorModal();modalAction(new Map([['name','Visiting test doctor'],['qualification','MBBS'],['departmentId','op'],['start',''],['end','']]))");
+ assert.equal(a.run('state.temporaryDoctors.length'),2);
+ assert.equal(b.run('state.temporaryDoctors.length'),0);
+ a.run("$('#doctor-picker').value=state.temporaryDoctors.at(-1).id;$('#add-doctor').onclick();state.draft.entries[0].start='11:00';$('#save-poster').onclick()");
+ assert.equal(a.run('state.draft.entries[0].name'),'Visiting test doctor');
+ const saved=JSON.parse(a.storage.get('op-studio-v2'));
+ assert(!('doctors' in saved)&&!('departments' in saved));
+ assert.equal(saved.temporaryDoctors.length,2);
+ assert.equal(saved.history.length,1);
+ const reload=instance(a.storage);
+ await delay();
+ assert.equal(reload.run('state.draft.entries[0].start'),'11:00');
+ assert.equal(reload.run('state.history.length'),1);
+ console.log('PASS temporary doctor creation, picker, blank timings, draft/history persistence');
+ served=source.replace('Shared Doctor A','UPDATED SHARED NAME').replace('"id":"d20"','"id":"d21"').replace('Shared Doctor C','NEW SHARED DOCTOR').replace('"id":"d6"','"id":"d22"').replace('Shared Doctor B','Visiting test doctor');
+ await Promise.all([reload.run('syncMaster(true)'),b.run('syncMaster(true)')]);
+ for(const x of [reload,b]){
+  x.run('renderDoctors()');
+  assert(x.els.get('#doctor-list').innerHTML.includes('UPDATED SHARED NAME'));
+  assert(x.els.get('#doctor-list').innerHTML.includes('NEW SHARED DOCTOR'));
+  assert(!x.els.get('#doctor-list').innerHTML.includes('Shared Doctor C'));
+ }
+ assert.equal(reload.run("state.doctors.filter(d=>d.name==='Visiting test doctor').length"),1);
+ assert.equal(reload.run("state.temporaryDoctors.some(d=>d.name==='Visiting test doctor')"),false);
+ assert.equal(reload.run('state.draft.entries[0].doctorId'),'d22');
+ assert.equal(reload.run('state.draft.entries[0].start'),'11:00');
+ assert.equal(reload.run('state.history[0].poster.entries[0].name'),'Visiting test doctor');
+ console.log('PASS shared update/add/delete, two browsers, promotion, preserved custom time and history');
+ const good=served;served='window.starterData=null;';
+ await reload.run('syncMaster(true)');
+ assert(reload.els.get('#library-status').textContent.includes('Could not refresh'));
+ assert.equal(reload.run("master.doctors.some(d=>d.name==='UPDATED SHARED NAME')"),true);
+ served=good;
+ reload.run("departmentModal();modalAction(new Map([['name','Visiting clinic']]))");
+ assert.equal(reload.run('state.temporaryDepartments.length'),1);
+ assert.equal(reload.run("doctorModal();modalAction(new Map([['name','Visiting test doctor'],['qualification',''],['departmentId','op'],['start',''],['end','']]))"),false);
+ assert.equal(reload.run('state.temporaryDoctors.length'),1);
+ reload.run("doctorModal(state.temporaryDoctors[0].id);modalAction(new Map([['name','Edited visiting doctor'],['qualification',''],['departmentId','op'],['start',''],['end','']]))");
+ assert.equal(reload.run('state.temporaryDoctors[0].name'),'Edited visiting doctor');
+ console.log('PASS failed sync fallback, temporary department, duplicate prevention and temporary edit');
+ reload.run("$('#clear-data').onclick()");
+ assert.equal(reload.run('state.temporaryDoctors.length'),0);
+ assert.equal(reload.run('state.history.length'),0);
+ assert.equal(reload.run("state.doctors.some(d=>d.name==='UPDATED SHARED NAME')"),true);
+ assert(!reload.storage.has('op-studio-v1'));
+ console.log('PASS clear local data preserves master');
+})().catch(e=>{console.error(e);process.exitCode=1});
