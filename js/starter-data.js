@@ -194,6 +194,30 @@ const starterData = {
       "departmentId": "psych",
       "start": "",
       "end": ""
-    }
+    },
+    {
+      "id": "d18",
+      "name": "ഡോ. മോഹൻ കുമാർ",
+      "qualification": "MBBS, MD, DCH",
+      "departmentId": "pediatric",
+      "start": "",
+      "end": ""
+    },
+    {
+      "id": "d19",
+      "name": "ഡോ. റോഹൻ ശ്യാം",
+      "qualification": "BDS",
+      "departmentId": "dent",
+      "start": "",
+      "end": ""
+    },
+    {
+      "id": "d20",
+      "name": "ഡോ. ഉനൈസ്",
+      "qualification": "MBBS, RMO",
+      "departmentId": "op",
+      "start": "",
+      "end": ""
+    },
   ]
 };
