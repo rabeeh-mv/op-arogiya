@@ -219,6 +219,22 @@ window.starterData = {
       "start": "",
       "end": ""
     },
+    {
+      "id": "d21",
+      "name": "ഡോ. അനൂജ",
+      "qualification": "BDS, MDS","(endodontist)",
+      "departmentId": "dent",
+      "start": "",
+      "end": ""
+    },
+    {
+      "id": "d22",
+      "name": "ഡോ. പ്രദീപ്",
+      "qualification": "BDS, MDS","(Surgeon)",
+      "departmentId": "dent",
+      "start": "",
+      "end": ""
+    },
   ]
 };
 
