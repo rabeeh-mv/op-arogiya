@@ -27,7 +27,7 @@ window.starterData = {
     },
     {
       "id": "ent",
-      "name": "ചഇ.എൻ.ടി വിഭാഗംം"
+      "name": "ഇ.എൻ.ടി വിഭാഗംം"
     },
     {
       "id": "pulmo",
