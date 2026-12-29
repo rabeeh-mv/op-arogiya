@@ -234,7 +234,7 @@ window.starterData = {
       "departmentId": "dent",
       "start": "",
       "end": ""
-    },
+    }
   ]
 };
 
