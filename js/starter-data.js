@@ -27,7 +27,7 @@ window.starterData = {
     },
     {
       "id": "ent",
-      "name": "ചെവി, മൂക്ക്, തൊണ്ട വിഭാഗം"
+      "name": "ചഇ.എൻ.ടി വിഭാഗംം"
     },
     {
       "id": "pulmo",
