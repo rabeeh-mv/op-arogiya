@@ -123,3 +123,27 @@ main { max-width: 1320px; }
 }
 
 .library-sync{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}.library-sync p{margin:0}.library-section{padding-top:18px}.library-section+.library-section{border-top:1px solid var(--line);margin-top:12px}.library-heading{display:flex;align-items:center;gap:10px}.library-heading h2{margin:0;font-size:17px}.library-section>p{margin:4px 0 8px}
+
+/* Poster design thumbnails use the selected poster palette. */
+#templates { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#templates .template-swatch {
+  height: 54px;
+  padding: 8px 6px 5px;
+  background: #f5f8fc;
+  display: grid;
+  align-items: center;
+}
+.sample-card { position: relative; display: block; height: 30px; border-radius: 5px; background: var(--poster-main); }
+.sample-tab { position: absolute; left: 5%; top: -5px; width: 44%; height: 10px; border-radius: 3px; background: var(--poster-tab); }
+.sample-name { position: absolute; top: 12px; left: 6%; width: 38%; height: 5px; border-radius: 2px; background: #fff; }
+.sample-time { position: absolute; top: 11px; right: 6%; width: 32%; height: 8px; border-radius: 4px; background: #fff; }
+.template-classic .sample-tab { top: 0; left: 0; width: 100%; border-radius: 5px 5px 0 0; background: var(--poster-light); }
+.template-classic .sample-time { background: var(--poster-tab); }
+.template-modern .sample-card, .template-minimal .sample-card { background: #fff; border: 1px solid var(--poster-light); }
+.template-modern .sample-card { border-left: 4px solid var(--poster-main); }
+.template-modern .sample-tab, .template-minimal .sample-tab { top: 0; left: 0; width: 100%; background: var(--poster-light); border-radius: 3px 3px 0 0; }
+.template-minimal .sample-tab { background: #fff; border-bottom: 1px solid var(--poster-light); }
+.template-modern .sample-name, .template-minimal .sample-name { background: var(--poster-main); }
+.template-modern .sample-time { background: var(--poster-tab); }
+.template-minimal .sample-time { background: var(--poster-light); }
+@media (max-width: 500px) { #templates { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

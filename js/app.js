@@ -6,12 +6,11 @@ const copy=x=>JSON.parse(JSON.stringify(x));
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const themes = {
-  teal: {label: 'Medical teal', dark: '#075a61', onDark: '#d6fffa'},
-  blue: {label: 'Royal blue', dark: '#173d71', onDark: '#e1ebff'},
-  green: {label: 'Elegant green', dark: '#205a4b', onDark: '#e6ffd7'}
+  blue: {label: 'Royal blue', main: '#0966c7', tab: '#0754a5', dark: '#074b91', light: '#e5effc', pill: '#0754a5', onDark: '#ffffff'},
+  teal: {label: 'Medical teal', main: '#087780', tab: '#075a61', dark: '#075a61', light: '#d4fafa', pill: '#07555e', onDark: '#ffffff'},
+  green: {label: 'Elegant green', main: '#28735e', tab: '#205a4b', dark: '#205a4b', light: '#e5f4eb', pill: '#205a4b', onDark: '#ffffff'}
 };
-const posterSurfaces = {main: '#09636c', light: '#d4fafa', pill: '#07555e'};
-const templates={classic:'Classic',modern:'Modern',minimal:'Minimal'};
+const templates={'department-tab':'OP cards',classic:'Classic',modern:'Modern',minimal:'Minimal'};
 const backgrounds = Object.create(null);
 const legacyBackgrounds = ['cross', 'gradient', 'plain', 'blue-wash', 'mint-wash', 'warm-wash', 'custom'];
 const backgroundFilePattern = /^[^/\\]+\.(jpe?g|png|webp)$/i;
@@ -78,7 +77,7 @@ const sameDoctor = (a,b) => a.id===b.id || (norm(a.name)===norm(b.name) && a.dep
 // The initial script is loaded by index.html; refreshes load this same editable file.
 let master = validMaster(window.starterData) ? copy(window.starterData) : {doctors:[],departments:[]};
 function entry(d,deps){return {id:uid(),doctorId:d.id,name:d.name,qualification:d.qualification,departmentId:d.departmentId,departmentName:deps.find(x=>x.id===d.departmentId)?.name||'Other',start:d.start,end:d.end};}
-function initial(){return {temporaryDoctors:[],temporaryDepartments:[],doctors:[],departments:[],draft:{date:today(),heading:'O.P സേവനങ്ങൾ',template:'classic',theme:'teal',background:null,entries:[]},history:[],assets:{background:null}};}
+function initial(){return {temporaryDoctors:[],temporaryDepartments:[],doctors:[],departments:[],draft:{date:today(),heading:'O.P സേവനങ്ങൾ',template:'department-tab',theme:'blue',background:null,entries:[]},history:[],assets:{background:null}};}
 // Old browser-created IDs came from uid(). Never migrate obsolete GitHub IDs (e.g. d5).
 const legacyLocalId = id => /^local-/.test(id) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || /^[a-z0-9]{14,}$/.test(id) && /\d/.test(id) && /[a-z]/.test(id);
 function readWorkspace(raw) {
@@ -195,7 +194,20 @@ function choice(container,values,current,style){$(container).innerHTML=Object.en
 function renderBackgrounds() {
   choice('#backgrounds', backgrounds, state.draft.background, backgroundSwatch);
 }
-function renderEditor(){const d=state.draft;$('#date').value=d.date;$('#heading').value=d.heading;choice('#templates',templates,d.template,k=>k==='classic'?'background:linear-gradient(#cef6f6 30%,#00a8b3 30%);':k==='modern'?'background:linear-gradient(90deg,#00a8b3 7%,#e7f8f8 7%,#e7f8f8 32%,white 32%);':'background:linear-gradient(white 85%,#c9dddd 85%);');choice('#themes',themes,d.theme,(k,v)=>`background:linear-gradient(90deg,${v.dark} 50%,${v.onDark} 50%)`);renderBackgrounds();renderSchedule();draw();loadAssets();}
+function renderTemplateChoices(template, theme) {
+  const t = themes[theme];
+  $('#templates').innerHTML = Object.entries(templates).map(([key,label])=>
+    `<button class="choice ${key===template?'active':''}" data-choice="${esc(key)}" aria-pressed="${key===template}"><span class="swatch template-swatch template-${key}" style="--poster-main:${t.main};--poster-tab:${t.tab};--poster-light:${t.light}"><span class="sample-card"><span class="sample-tab"></span><span class="sample-name"></span><span class="sample-time"></span></span></span>${esc(label)}</button>`
+  ).join('');
+}
+function renderEditor(){
+  const d=state.draft;
+  $('#date').value=d.date;
+  $('#heading').value=d.heading;
+  renderTemplateChoices(d.template,d.theme);
+  choice('#themes',themes,d.theme,(k,v)=>`background:linear-gradient(90deg,${v.main} 0 55%,${v.tab} 55% 78%,${v.light} 78%);`);
+  renderBackgrounds();renderSchedule();draw();loadAssets();
+}
 function renderSchedule(){const currentPicker=$('#doctor-picker').value;const selected=state.draft.entries.map(e=>e.doctorId);const opts=state.doctors.filter(d=>!selected.includes(d.id));$('#doctor-picker').innerHTML='<option value="">Select a doctor…</option>'+opts.map(d=>`<option value="${esc(d.id)}">${esc(d.name)} — ${esc(state.departments.find(x=>x.id===d.departmentId)?.name||'')}${isPermanentDoctor(d.id)?'':' (Temporary)'}</option>`).join('');if(opts.some(d=>d.id===currentPicker))$('#doctor-picker').value=currentPicker;$('#doctor-count').textContent=`${selected.length} doctors`;$('#schedule').innerHTML=groups().map((g,i,gs)=>`<div class="group"><div class="group-head"><span>${esc(g.name)}</span><span><button class="icon-button" data-group="${esc(g.id)}" data-dir="-1" title="Move department up" ${i===0?'disabled':''}>↑</button><button class="icon-button" data-group="${esc(g.id)}" data-dir="1" title="Move department down" ${i===gs.length-1?'disabled':''}>↓</button></span></div>${g.entries.map((e,j)=>`<div class="schedule-row" data-entry="${esc(e.id)}"><div class="schedule-name"><strong>${esc(e.name)}</strong><button type="button" class="icon-button doctor-drag" data-drag-doctor aria-label="Reorder or remove ${esc(e.name)}" aria-expanded="false" aria-describedby="doctor-gesture-help">⠿</button><span class="doctor-row-actions"><button class="icon-button" data-move="-1" title="Move doctor up" ${j===0?'disabled':''}>↑</button><button class="icon-button" data-move="1" title="Move doctor down" ${j===g.entries.length-1?'disabled':''}>↓</button><button class="icon-button" data-remove title="Remove doctor" aria-label="Remove doctor">×</button></span></div><div class="qual">${esc(e.qualification)}</div><div class="times"><label>From<input type="time" data-time="start" value="${esc(e.start)}" required></label><label>To<input type="time" data-time="end" value="${esc(e.end)}" required></label></div></div>`).join('')}</div>`).join('')||'<div class="empty">No doctors selected. Add one from the library.</div>';}
 function update(){persist();renderEditor();}
 function renderDoctors(){
@@ -257,9 +269,46 @@ function loadAssets() {
 }
 function rect(x,y,w,h,r,fill,stroke){ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();}}
 function txt(text,x,y,max,size,weight,color,align='left',min=12){ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle=color;let s=size;ctx.font=`${weight} ${s}px ${font}`;while(ctx.measureText(text).width>max&&s>min){s--;ctx.font=`${weight} ${s}px ${font}`;}if(ctx.measureText(text).width>max){overflow=true;const chars=Array.from(text);while(chars.length&&ctx.measureText(chars.join('')+'…').width>max)chars.pop();text=chars.join('')+'…';}ctx.fillText(text,x,y);return s;}
+// Layered department label and shared card for each department. All coordinates
+// use the same logical canvas dimensions as the preview and high-resolution export.
+function drawDepartmentTabs(gs,t,top,bottom,margin,cw) {
+  const count = gs.reduce((sum,g)=>sum+g.entries.length,0);
+  const tabH=50, overlap=25, padTop=28, padBottom=16, rowH=83, gap=16;
+  const ideal=gs.length*(tabH-overlap+padTop+padBottom)+count*rowH+Math.max(0,gs.length-1)*gap;
+  const f=Math.min(1,(bottom-top)/Math.max(1,ideal));
+  if(f<.65)overflow=true;
+  let y=top;
+  for(const g of gs) {
+    const bodyY=y+(tabH-overlap)*f;
+    const bodyH=(padTop+g.entries.length*rowH+padBottom)*f;
+    const labelX=margin+24, labelFont=36*f, labelPad=22*f;
+    ctx.font=`700 ${labelFont}px ${font}`;
+    const labelW=Math.min(cw-48,Math.max(145*f,ctx.measureText(g.name).width+2*labelPad));
+    rect(margin,bodyY,cw,bodyH,27*f,t.main);
+    rect(labelX,y,labelW,tabH*f,16*f,t.tab);
+    const hs=txt(g.name,labelX+labelW/2,y+tabH*f/2,labelW-2*labelPad,labelFont,700,t.onDark,'center',Math.min(12,labelFont));
+    if(hs<24)overflow=true;
+    const x=margin+36, pw=Math.min(254,cw*.34), px=margin+cw-42-pw;
+    g.entries.forEach((e,i)=>{
+      const ry=bodyY+(padTop+i*rowH)*f, rh=rowH*f;
+      const nameSize=txt(e.name,x,ry+rh*(e.qualification.trim() ? .29 : .5),px-x-18,36*f,700,t.onDark,'left',Math.min(12,36*f));
+      if(nameSize<23)overflow=true;
+      if(e.qualification){
+        const qs=txt(e.qualification,x,ry+rh*.65,px-x-18,18*f,500,t.onDark,'left',Math.min(9,18*f));
+        if(qs<14)overflow=true;
+      }
+      const ph=44*f, cy=ry+rh*.43;
+      rect(px,cy-ph/2,pw,ph,Math.min(20*f,ph/2),'#ffffff');
+      const ts=txt(`${formatTime(e.start)} – ${formatTime(e.end)}`,px+pw/2,cy,pw-18,24*f,700,t.dark,'center',Math.min(9,24*f));
+      if(ts<17)overflow=true;
+    });
+    y=bodyY+bodyH+gap*f;
+  }
+}
+
 function draw() {
   overflow = false;
-  const p = state.draft, t = themes[p.theme], surface = posterSurfaces, gs = groups();
+  const p = state.draft, t = themes[p.theme], surface = t, gs = groups();
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, W, H);
   const source = backgroundSource(p.background);
@@ -270,11 +319,17 @@ function draw() {
     ctx.drawImage(bgImage, (W - width) / 2, (H - height) / 2, width, height);
   }
  txt(p.heading||'O.P സേവനങ്ങൾ',W/2,137,900,77,750,t.dark,'center',43);txt(formatDate(p.date),W/2,201,900,42,550,t.dark,'center',27);
- const top=250,bottom=1115,available=bottom-top,margin=135,cw=W-margin*2;const count=p.entries.length;const idealHead=57,idealRow=count<=3?120:count<=6?105:88,gap=10;const ideal=gs.length*idealHead+count*idealRow+Math.max(0,gs.length-1)*gap;const factor=Math.min(1,available/Math.max(1,ideal));const hh=idealHead*factor,rh=idealRow*factor,gapH=gap*factor;let y=top;if(factor<.57)overflow=true;
+ const top=250,bottom=1115,available=bottom-top,margin=135,cw=W-margin*2;const count=p.entries.length;
+ if(p.template==='department-tab') {
+   if(count)drawDepartmentTabs(gs,t,top,bottom,margin,cw);
+   else txt('OP schedule not added',W/2,500,800,44,500,t.dark,'center');
+ } else {
+ const idealHead=57,idealRow=count<=3?120:count<=6?105:88,gap=10;const ideal=gs.length*idealHead+count*idealRow+Math.max(0,gs.length-1)*gap;const factor=Math.min(1,available/Math.max(1,ideal));const hh=idealHead*factor,rh=idealRow*factor,gapH=gap*factor;let y=top;if(factor<.57)overflow=true;
  if(!count)txt('OP schedule not added',W/2,500,800,44,500,t.dark,'center');
  for(const g of gs){const h=hh+g.entries.length*rh;if(p.template==='classic'){rect(margin,y,cw,h,24*factor,surface.main);ctx.save();ctx.beginPath();ctx.roundRect(margin,y,cw,h,24*factor);ctx.clip();ctx.fillStyle=surface.light;ctx.fillRect(margin,y,cw,hh);ctx.restore();}else{rect(margin,y,cw,h,p.template==='minimal'?5:20,'#ffffff',surface.light);if(p.template==='modern'){rect(margin,y,9,h,4,surface.main);rect(margin+9,y,cw-9,hh,[0,18,0,0],surface.light);}else{ctx.strokeStyle=surface.light;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(margin+22,y+hh);ctx.lineTo(margin+cw-22,y+hh);ctx.stroke();}}
  const hs=txt(g.name,margin+27,y+hh*.54,cw-54,Math.max(16,41*factor),700,t.dark,'left',16);if(hs<24)overflow=true;
  g.entries.forEach((e,i)=>{const ry=y+hh+i*rh;const x=margin+29,px=margin+cw-276,pw=247;const dark=p.template==='classic'?t.onDark:t.dark;const nameSize=txt(e.name,x,ry+rh*.36,px-x-15,Math.max(18,40*factor),700,dark,'left',17);if(nameSize<23)overflow=true;const qs=txt(e.qualification,x,ry+rh*.69,px-x-15,Math.max(13,20*factor),500,dark,'left',12);if(e.qualification&&qs<14)overflow=true;const ph=Math.max(18,38*factor);rect(px,ry+rh*.5-ph/2,pw,ph,ph/2,p.template==='minimal'?surface.light:surface.pill);const ts=txt(`${formatTime(e.start)} – ${formatTime(e.end)}`,px+pw/2,ry+rh*.5,pw-14,Math.max(13,25*factor),700,p.template==='minimal'?t.dark:t.onDark,'center',13);if(ts<17)overflow=true;});y+=h+gapH;}
+ }
  $('#warning').hidden=!overflow;$('#warning').textContent=overflow?'Some text is too small or truncated. Reduce the number of doctors or shorten long text before exporting.':'';$('#font-status').textContent=fontsReady?'Anek Malayalam loaded.':'Anek Malayalam not confirmed loaded. Preview uses a fallback until the font is available.';
 }
 async function loadFont(){try{if(document.fonts){const f=await Promise.all([400,500,600,700,800].map(w=>document.fonts.load(`${w} 40px "Anek Malayalam"`,'ഗൈനക്കോളജി ABC')));fontsReady=f.every(x=>x.length>0);await document.fonts.ready;}}catch(e){console.warn('Font load failed',e);}draw();}

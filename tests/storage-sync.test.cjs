@@ -14,7 +14,13 @@ const delay=()=>new Promise(r=>setImmediate(r));
 let served=source;
 function instance(storage=new Map()){
  const els=new Map(), classList={add(){},remove(){},toggle(){},contains(){return false;}};
- const canvasContext=new Proxy({measureText(t){return {width:String(t).length*4}}},{get(t,p){return p in t?t[p]:(()=>{})}});
+ const drawCalls=[];
+ const canvasContext=new Proxy({
+  measureText(t){return {width:String(t).length*4}},
+  roundRect(...args){this.path=args},
+  fill(){drawCalls.push({kind:'shape',color:this.fillStyle,path:this.path})},
+  fillText(text,x,y){drawCalls.push({kind:'text',text,x,y,color:this.fillStyle})}
+ },{get(t,p){return p in t?t[p]:(()=>{})}});
  function element(id=''){return {id,value:'',innerHTML:'',textContent:'',hidden:false,classList,dataset:{},style:{},addEventListener(){},setAttribute(){},querySelector(){return element()},querySelectorAll(){return []},getContext(){return canvasContext},showModal(){this.open=true},close(){this.open=false},remove(){},focus(){},click(){}}}
  function get(id){if(!els.has(id))els.set(id,element(id));return els.get(id);}
  const context={console,crypto,localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},location:{protocol:'http:'},document:{querySelector:get,querySelectorAll:()=>[],getElementById:get,createElement:()=>element(),head:{append(el){queueMicrotask(()=>{try{vm.runInContext(served,ctx);el.onload?.()}catch(e){el.onerror?.()}})}},addEventListener(){},hidden:false},fetch:async()=>({ok:true,json:async()=>[]}),setTimeout:(fn,ms)=>ms===15000?setTimeout(fn,ms):0,clearTimeout, setInterval(){},addEventListener(){},scrollTo(){},confirm:()=>true,Intl,Date,Blob,URL,FormData:class{},Image:class{}};
@@ -22,7 +28,7 @@ function instance(storage=new Map()){
  const ctx=vm.createContext(context);
  const run=s=>vm.runInContext(s,ctx);
  run(served);run(app);
- return {run,els,storage};
+ return {run,els,storage,drawCalls};
 }
 (async()=>{
  const a=instance(new Map([['op-studio-v1',JSON.stringify(legacy)]])), b=instance();
@@ -31,6 +37,30 @@ function instance(storage=new Map()){
  assert.equal(a.run('state.draft.entries.length'),0);
  assert.equal(a.run('state.temporaryDoctors.length'),1);
  assert.equal(b.run('state.temporaryDoctors.length'),0);
+ assert.equal(a.run('state.draft.template'),'classic');
+ assert.equal(b.run("state.draft.template"),'department-tab');
+ assert.equal(b.run("state.draft.theme"),'blue');
+ b.drawCalls.length=0;
+ b.run("state.draft.entries=master.doctors.map(d=>entry(d,master.departments));draw()");
+ const shapes=color=>b.drawCalls.filter(c=>c.kind==='shape'&&c.color===color);
+ assert.equal(shapes(b.run('themes.blue.main')).length,2,'one card per department');
+ assert.equal(shapes(b.run('themes.blue.tab')).length,2,'one tab per department');
+ assert.equal(shapes('#ffffff').length,3,'one white timing pill per doctor');
+ assert(b.drawCalls.some(c=>c.kind==='text'&&c.text==='9:00 AM – 12:00 PM'));
+ assert(shapes(b.run('themes.blue.tab'))[0].path[1]<shapes(b.run('themes.blue.main'))[0].path[1],'tab overlaps the card');
+ b.drawCalls.length=0;
+ b.run("state.draft.theme='green';renderEditor()");
+ assert.equal(shapes(b.run('themes.green.main')).length,2,'green theme recolours whole card');
+ assert.equal(shapes(b.run('themes.green.tab')).length,2,'green theme recolours tabs');
+ assert(b.els.get('#templates').innerHTML.includes('--poster-main:'+b.run('themes.green.main')));
+ for(const template of ['classic','modern','minimal']) {
+  b.drawCalls.length=0;
+  b.run("state.draft.template="+JSON.stringify(template)+";draw()");
+  assert(b.drawCalls.some(c=>c.kind==='text'&&c.text==='Shared Doctor A'));
+  assert(shapes(b.run('themes.green.light')).length>0 || shapes(b.run('themes.green.main')).length>0);
+ }
+ b.run("state.draft=initial().draft;persist()");
+ console.log('PASS OP cards default, grouped department layout, timing pills, colour themes and older templates');
  a.run('renderDoctors()');
  assert(!a.els.get('#doctor-list').innerHTML.includes('OLD PERMANENT'));
  assert(!a.els.get('#doctor-list').innerHTML.includes('REMOVED PERMANENT'));
