@@ -40,6 +40,55 @@ function instance(storage=new Map()){
  assert.equal(a.run('state.draft.template'),'classic');
  assert.equal(b.run("state.draft.template"),'department-tab');
  assert.equal(b.run("state.draft.theme"),'blue');
+ // Department chooser: clicks open sections, selecting adds exactly one draft
+ // entry and reveals its prefilled times, search never changes selected entries.
+ const markup=()=>b.els.get('#schedule').innerHTML;
+ const click=(attribute,value,dataset,entryId)=>b.els.get('#schedule').onclick({target:{closest:()=>({
+  dataset,disabled:false,hasAttribute:k=>k===attribute,getAttribute:k=>k==='aria-expanded'?'false':null,
+  closest:()=>({dataset:{entry:entryId}})
+ })}});
+ assert(markup().includes('Gynecology'));
+ assert(!markup().includes('data-time="start"'));
+ click('data-toggle-department','gyn',{toggleDepartment:'gyn'});
+ assert(markup().includes('data-add-doctor="d1"'));
+ assert(!markup().includes('data-time="start"'));
+ click('data-add-doctor','d1',{addDoctor:'d1'});
+ assert.equal(b.run('state.draft.entries.length'),1);
+ assert(markup().includes('data-time="start" value="09:00"'));
+ assert(markup().includes('data-time="end" value="12:00"'));
+ assert(!markup().includes('data-add-doctor="d1"'));
+ assert.equal(b.run("selectDoctor('d1')"),false);
+ assert.equal(b.els.get('#doctor-count').textContent,'1 selected');
+ const entryId=b.run('state.draft.entries[0].id');
+ const editTime=(value,time)=>{const input={value,dataset:{time},closest:()=>({dataset:{entry:entryId}})};b.els.get('#schedule').onchange({target:{closest:()=>input}});};
+ editTime('15:00','start');
+ assert.equal(b.run('state.draft.entries[0].start'),'15:00');
+ editTime('','end');
+ assert.equal(b.run('state.draft.entries[0].end'),'');
+ b.els.get('#schedule-search').value='shared doctor c';
+ b.els.get('#schedule-search').oninput();
+ assert(markup().includes('Shared Doctor C'));
+ assert(!markup().includes('Shared Doctor A'));
+ assert.equal(b.run('state.draft.entries.length'),1);
+ b.els.get('#schedule-search').value='';b.els.get('#schedule-search').oninput();
+ assert.equal(b.run("selectDoctor('d6')"),true);
+ b.els.get('#selected-doctors-view').onclick();
+ assert(markup().includes('Shared Doctor A')&&markup().includes('Shared Doctor B'));
+ assert(!markup().includes('Shared Doctor C'));
+ assert(!markup().includes('data-add-doctor'));
+ assert.equal(b.run('groups()[0].id'),'op');
+ click('data-group','gyn',{group:'gyn',dir:'-1'});
+ assert.equal(b.run('groups()[0].id'),'gyn');
+ click('data-remove','',{},entryId);
+ assert.equal(b.run('state.draft.entries.length'),1);
+ assert(!markup().includes('Shared Doctor A'));
+ b.els.get('#all-doctors-view').onclick();
+ b.els.get('#schedule-search').value='Gynecology';b.els.get('#schedule-search').oninput();
+ assert(markup().includes('data-add-doctor="d1"'));
+ assert(!markup().includes('Shared Doctor B'));
+ b.els.get('#schedule-search').value='';b.els.get('#schedule-search').oninput();
+ b.run("state.draft=initial().draft;persist();renderSchedule()");
+ console.log('PASS department selection, search, timing defaults/edit/clear, selected-only, deduplication and ordering');
  b.drawCalls.length=0;
  b.run("state.draft.entries=master.doctors.map(d=>entry(d,master.departments));draw()");
  const shapes=color=>b.drawCalls.filter(c=>c.kind==='shape'&&c.color===color);
@@ -69,7 +118,10 @@ function instance(storage=new Map()){
  a.run("doctorModal();modalAction(new Map([['name','Visiting test doctor'],['qualification','MBBS'],['departmentId','op'],['start',''],['end','']]))");
  assert.equal(a.run('state.temporaryDoctors.length'),2);
  assert.equal(b.run('state.temporaryDoctors.length'),0);
- a.run("$('#doctor-picker').value=state.temporaryDoctors.at(-1).id;$('#add-doctor').onclick();state.draft.entries[0].start='11:00';$('#save-poster').onclick()");
+ a.els.get('#schedule-search').value='temporary';a.els.get('#schedule-search').oninput();
+ assert(a.els.get('#schedule').innerHTML.includes('Visiting test doctor'));
+ a.els.get('#schedule-search').value='';a.els.get('#schedule-search').oninput();
+ a.run("selectDoctor(state.temporaryDoctors.at(-1).id);state.draft.entries[0].start='11:00';$('#save-poster').onclick()");
  assert.equal(a.run('state.draft.entries[0].name'),'Visiting test doctor');
  const saved=JSON.parse(a.storage.get('op-studio-v2'));
  assert(!('doctors' in saved)&&!('departments' in saved));

@@ -15,7 +15,7 @@ The extracted editor can use the background images packaged in the ZIP. To see l
 3. In **Actions**, run **Deploy OP Studio to GitHub Pages** on `main` if it has not already run. Each later push to `main` deploys the site and rebuilds the background list.
 
 ## Daily workflow
-- Select the date and available doctors in the Editor. Edit OP start/end time for the selected day; overnight timings are allowed.
+- Select the date, then open department sections in Today's doctors to select doctors directly. Search by doctor, department or qualification (including temporary doctors). The selected doctor's From/To timing fields appear immediately with their saved defaults; times can also be cleared or changed for the selected day, and overnight timings are allowed. Switch to **Selected** to review the poster order and timings, or remove doctors by tapping their Selected button.
 - Add, edit or delete temporary doctors and departments in the library. Permanent records are read from GitHub. Reorder active groups and doctors using the arrows in the Editor.
 - Select a template, colour theme and background independently. New posters use the OP cards template and Royal blue palette. OP cards group doctors beneath an overlapping dark department tab, with white timing badges. Changing the theme updates the poster’s cards, tabs, timing badges and text colours; backgrounds remain independent. Classic, Modern and Minimal templates remain available. The canvas automatically adjusts card height and font sizes, and warns about crowded content.
 - Download a 12 × 16 inch portrait PNG or JPG at 300 DPI (3,600 × 4,800 px). Save to History to reuse a schedule later.

@@ -147,3 +147,64 @@ main { max-width: 1320px; }
 .template-modern .sample-time { background: var(--poster-tab); }
 .template-minimal .sample-time { background: var(--poster-light); }
 @media (max-width: 500px) { #templates { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Department-first doctor selection */
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}
+.doctor-selector-toolbar { display: grid; gap: 10px; }
+.doctor-selector-search { min-height: 44px; border-radius: 9px; }
+.doctor-view-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: #f0f4f4; border: 1px solid var(--line); border-radius: 9px; padding: 4px; }
+.doctor-view-switch button { padding: 10px 8px; min-height: 38px; background: transparent; color: var(--muted); border-radius: 6px; font-size: 12px; font-weight: 700; }
+.doctor-view-switch button[aria-pressed=true] { color: var(--accent-dark); background: #fff; box-shadow: 0 1px 4px #192b3114; }
+#schedule { display: grid; gap: 8px; margin-top: 12px; }
+.department-picker { margin-top: 0; border-radius: 11px; overflow: hidden; }
+.department-picker-head { display: flex; align-items: center; background: #f5f8f8; }
+.department-picker.is-open .department-picker-head { background: #eaf5f4; }
+.department-toggle { display: flex; align-items: center; text-align: left; gap: 10px; width: 100%; min-width: 0; min-height: 52px; padding: 12px; color: var(--ink); background: transparent; }
+.department-toggle:focus-visible, .available-doctor:focus-visible { outline-offset: -3px; }
+.department-title { flex: 1; min-width: 0; font-family: var(--ml); font-size: 17px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.department-total { font-size: 11px; font-weight: 650; color: var(--accent-dark); white-space: nowrap; }
+.department-chevron { font-size: 19px; line-height: 1; color: var(--accent-dark); transition: transform .15s; }
+.department-toggle[aria-expanded=true] .department-chevron { transform: rotate(180deg); }
+.department-order { display: flex; flex-shrink: 0; padding-right: 6px; }
+.department-picker .department-body[hidden], #doctor-gesture-help[hidden], #schedule-order-help[hidden] { display: none; }
+.department-body { border-top: 1px solid var(--line); }
+.available-doctor { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; background: #fff; color: var(--ink); padding: 12px; min-height: 58px; border-top: 1px solid var(--line); }
+.available-entries .available-doctor:first-child, .selected-entries .selected-doctor:first-child { border-top: 0; }
+.selected-entries:not(:empty) + .available-entries:not(:empty) { border-top: 1px solid var(--line); }
+.available-doctor:hover { background: #f5faf9; }
+.doctor-ident { min-width: 0; flex: 1; }
+.doctor-ident strong { display: block; font-family: var(--ml); font-size: 17px; line-height: 1.25; font-weight: 650; overflow-wrap: anywhere; }
+.doctor-ident .qual { display: block; margin-top: 3px; line-height: 1.4; overflow-wrap: anywhere; }
+.doctor-source { color: var(--muted); font-weight: 650; }
+.doctor-meta-dot { color: #9aaaad; }
+.doctor-check { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 6px 9px; font-size: 11px; font-weight: 700; color: var(--accent-dark); border: 1px solid #c9dddc; border-radius: 7px; background: #fff; white-space: nowrap; }
+.empty-check { width: 13px; height: 13px; border-radius: 3px; border: 1px solid #84acaa; }
+.doctor-check.is-selected { color: #05636c; background: #e1f2ef; border-color: #bcded8; }
+.doctor-check.is-selected span { color: #087b83; font-size: 15px; line-height: 1; }
+.doctor-check.is-selected:hover { background: #d4ece8; }
+.selected-doctor { background: #f5fbfa; padding: 12px; box-shadow: inset 3px 0 var(--accent); }
+.selected-doctor:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.selected-doctor .schedule-name { gap: 7px; }
+.selected-doctor .times { margin-top: 12px; padding-left: 0; gap: 10px; }
+.selected-doctor .times label { color: var(--muted); font-weight: 650; }
+.selected-doctor .times input { background: white; border-radius: 7px; min-height: 38px; }
+.selected-doctor .doctor-row-actions { flex-shrink: 0; white-space: nowrap; }
+#schedule-order-help { margin-top: 10px; }
+@media (max-width: 900px) {
+  .doctor-view-switch button { min-height: 44px; }
+  .department-toggle { min-height: 58px; }
+  .available-doctor { min-height: 62px; }
+  .doctor-check { min-height: 44px; }
+  .selected-doctor .times input { min-height: 44px; }
+  .selected-doctor .doctor-ident { min-width: 90px; }
+  .department-order .icon-button { min-width: 36px; }
+}
+@media (max-width: 380px) {
+  .department-toggle { gap: 6px; padding: 10px 8px; }
+  .department-title { font-size: 16px; }
+  .department-total { font-size: 10px; }
+  .selected-doctor .doctor-ident { flex-basis: 100%; }
+}

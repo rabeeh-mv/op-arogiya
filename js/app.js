@@ -208,7 +208,107 @@ function renderEditor(){
   choice('#themes',themes,d.theme,(k,v)=>`background:linear-gradient(90deg,${v.main} 0 55%,${v.tab} 55% 78%,${v.light} 78%);`);
   renderBackgrounds();renderSchedule();draw();loadAssets();
 }
-function renderSchedule(){const currentPicker=$('#doctor-picker').value;const selected=state.draft.entries.map(e=>e.doctorId);const opts=state.doctors.filter(d=>!selected.includes(d.id));$('#doctor-picker').innerHTML='<option value="">Select a doctor…</option>'+opts.map(d=>`<option value="${esc(d.id)}">${esc(d.name)} — ${esc(state.departments.find(x=>x.id===d.departmentId)?.name||'')}${isPermanentDoctor(d.id)?'':' (Temporary)'}</option>`).join('');if(opts.some(d=>d.id===currentPicker))$('#doctor-picker').value=currentPicker;$('#doctor-count').textContent=`${selected.length} doctors`;$('#schedule').innerHTML=groups().map((g,i,gs)=>`<div class="group"><div class="group-head"><span>${esc(g.name)}</span><span><button class="icon-button" data-group="${esc(g.id)}" data-dir="-1" title="Move department up" ${i===0?'disabled':''}>↑</button><button class="icon-button" data-group="${esc(g.id)}" data-dir="1" title="Move department down" ${i===gs.length-1?'disabled':''}>↓</button></span></div>${g.entries.map((e,j)=>`<div class="schedule-row" data-entry="${esc(e.id)}"><div class="schedule-name"><strong>${esc(e.name)}</strong><button type="button" class="icon-button doctor-drag" data-drag-doctor aria-label="Reorder or remove ${esc(e.name)}" aria-expanded="false" aria-describedby="doctor-gesture-help">⠿</button><span class="doctor-row-actions"><button class="icon-button" data-move="-1" title="Move doctor up" ${j===0?'disabled':''}>↑</button><button class="icon-button" data-move="1" title="Move doctor down" ${j===g.entries.length-1?'disabled':''}>↓</button><button class="icon-button" data-remove title="Remove doctor" aria-label="Remove doctor">×</button></span></div><div class="qual">${esc(e.qualification)}</div><div class="times"><label>From<input type="time" data-time="start" value="${esc(e.start)}" required></label><label>To<input type="time" data-time="end" value="${esc(e.end)}" required></label></div></div>`).join('')}</div>`).join('')||'<div class="empty">No doctors selected. Add one from the library.</div>';}
+// Department-first doctor picker. Poster entries remain the only source of selected
+// doctors and OP timings; browsing/filtering never changes the draft's order.
+let scheduleView='all';
+const browseOpen=new Map(), selectedOpen=new Map(), searchOpen=new Map();
+const scheduleQuery=()=>norm($('#schedule-search').value);
+const expansionMap=()=>scheduleQuery()?searchOpen:scheduleView==='selected'?selectedOpen:browseOpen;
+function scheduleDepartments(){
+  const byId=new Map(state.departments.map(d=>[d.id,{id:d.id,name:d.name,entries:[],available:[]}]));
+  const selectedIds=new Set(state.draft.entries.map(e=>e.doctorId));
+  const ensure=(id,name)=>{if(!byId.has(id))byId.set(id,{id,name,entries:[],available:[]});return byId.get(id);};
+  for(const e of state.draft.entries)ensure(e.departmentId,e.departmentName).entries.push(e);
+  for(const d of state.doctors)if(!selectedIds.has(d.id))ensure(d.departmentId,'Other').available.push(d);
+  return [...byId.values()].filter(g=>g.entries.length||g.available.length);
+}
+function doctorSource(id){
+  if(isPermanentDoctor(id))return '';
+  return state.temporaryDoctors.some(d=>d.id===id)?'Temporary':'Not in current library';
+}
+function doctorMeta(d,id){
+  const source=doctorSource(id);
+  return [esc(d.qualification),source?'<span class="doctor-source">'+esc(source)+'</span>':''].filter(Boolean).join(' <span class="doctor-meta-dot">·</span> ');
+}
+function selectedDoctorRow(e,j,g,canReorder){
+  const source=doctorMeta(e,e.doctorId);
+  return `<div class="schedule-row selected-doctor" data-entry="${esc(e.id)}" tabindex="-1">
+    <div class="schedule-name">
+      <div class="doctor-ident"><strong>${esc(e.name)}</strong>${source?`<div class="qual">${source}</div>`:''}</div>
+      <button type="button" class="doctor-check is-selected" data-remove aria-pressed="true" aria-label="Remove ${esc(e.name)} from today's doctors"><span aria-hidden="true">✓</span> Selected</button>
+      ${canReorder&&g.entries.length>1?`<button type="button" class="icon-button doctor-drag" data-drag-doctor aria-label="Reorder ${esc(e.name)}" aria-expanded="false" aria-describedby="doctor-gesture-help">⠿</button>
+      <span class="doctor-row-actions"><button type="button" class="icon-button" data-move="-1" title="Move doctor up" aria-label="Move ${esc(e.name)} up" ${j===0?'disabled':''}>↑</button><button type="button" class="icon-button" data-move="1" title="Move doctor down" aria-label="Move ${esc(e.name)} down" ${j===g.entries.length-1?'disabled':''}>↓</button></span>`:''}
+    </div>
+    <div class="times"><label>From<input type="time" data-time="start" value="${esc(e.start)}" aria-label="Start time for ${esc(e.name)}"></label><label>To<input type="time" data-time="end" value="${esc(e.end)}" aria-label="End time for ${esc(e.name)}"></label></div>
+  </div>`;
+}
+function availableDoctorRow(d){
+  const meta=doctorMeta(d,d.id);
+  return `<button type="button" class="available-doctor" data-add-doctor="${esc(d.id)}" aria-pressed="false" aria-label="Select ${esc(d.name)}">
+    <span class="doctor-ident"><strong>${esc(d.name)}</strong>${meta?`<span class="qual">${meta}</span>`:''}</span>
+    <span class="doctor-check" aria-hidden="true"><span class="empty-check"></span> Select</span>
+  </button>`;
+}
+function renderSchedule(){
+  const count=state.draft.entries.length, q=scheduleQuery(), selectedOnly=scheduleView==='selected', open=expansionMap();
+  const order=groups(), byId=scheduleDepartments();
+  const matches=d=>norm(d.name+' '+d.qualification+' '+doctorSource(d.doctorId||d.id)).includes(q);
+  const visible=(selectedOnly?order.map(g=>byId.find(d=>d.id===g.id)).filter(Boolean):byId).flatMap(g=>{
+    const matchDepartment=!q||norm(g.name).includes(q);
+    const entries=matchDepartment?g.entries:g.entries.filter(matches);
+    const available=selectedOnly?[]:matchDepartment?g.available:g.available.filter(matches);
+    return entries.length||available.length?[{...g,visibleEntries:entries,visibleAvailable:available}]:[];
+  });
+  $('#doctor-count').textContent=`${count} selected`;
+  $('#mobile-doctor-count').textContent=String(count);
+  $('#all-doctors-view').setAttribute('aria-pressed',String(!selectedOnly));
+  $('#selected-doctors-view').setAttribute('aria-pressed',String(selectedOnly));
+  $('#selected-doctors-view').textContent=`Selected (${count})`;
+  $('#clear-schedule').disabled=!count;
+  $('#doctor-gesture-help').hidden=!!q||!order.some(g=>g.entries.length>1);
+  $('#schedule-order-help').hidden=!selectedOnly||!!q||count<2;
+  $('#schedule').innerHTML=visible.map(g=>{
+    const expanded=open.get(g.id)??(!!q||selectedOnly||g.entries.length>0);
+    const i=order.findIndex(x=>x.id===g.id);
+    const panelId='doctor-department-'+encodeURIComponent(g.id);
+    const total=g.entries.length+g.available.length;
+    const controls=selectedOnly&&!q&&order.length>1?`<span class="department-order"><button type="button" class="icon-button" data-group="${esc(g.id)}" data-dir="-1" title="Move department up" aria-label="Move ${esc(g.name)} up" ${i===0?'disabled':''}>↑</button><button type="button" class="icon-button" data-group="${esc(g.id)}" data-dir="1" title="Move department down" aria-label="Move ${esc(g.name)} down" ${i===order.length-1?'disabled':''}>↓</button></span>`:'';
+    return `<section class="group department-picker${expanded?' is-open':''}">
+       <div class="department-picker-head">
+         <button type="button" class="department-toggle" data-toggle-department="${esc(g.id)}" aria-expanded="${expanded}" aria-controls="${esc(panelId)}"><span class="department-title">${esc(g.name)}</span><span class="department-total">${g.entries.length?`${g.entries.length} selected`:`${total} ${total===1?'doctor':'doctors'}`}</span><span class="department-chevron" aria-hidden="true">⌄</span></button>
+         ${controls}
+       </div>
+       <div id="${esc(panelId)}" class="department-body" ${expanded?'':'hidden'}>
+         ${expanded?`<div class="selected-entries">${g.visibleEntries.map(e=>selectedDoctorRow(e,g.entries.indexOf(e),g,!q)).join('')}</div><div class="available-entries">${g.visibleAvailable.map(availableDoctorRow).join('')}</div>`:''}
+       </div>
+    </section>`;
+  }).join('')||`<div class="empty">${q?'No doctors or departments match your search.':selectedOnly?'No doctors selected. Browse departments to add doctors.':'No doctors available. Add a temporary doctor in the Doctors library.'}</div>`;
+}
+function refreshSchedule(){persist();renderSchedule();draw();}
+function focusScheduleItem(attribute,value,scroll=false){
+  const el=[...$('#schedule').querySelectorAll('['+attribute+']')].find(x=>x.getAttribute(attribute)===value);
+  if(!el)return;
+  el.focus({preventScroll:true});
+  if(scroll)el.scrollIntoView({block:'nearest'});
+}
+function selectDoctor(id){
+  const d=state.doctors.find(x=>x.id===id);
+  if(!d||state.draft.entries.some(e=>e.doctorId===d.id))return false;
+  const e=entry(d,state.departments), g=groups(), idx=g.findIndex(x=>x.id===e.departmentId);
+  if(idx>=0)g[idx].entries.push(e);
+  else{
+    const order=state.departments.findIndex(x=>x.id===e.departmentId);
+    const insert=g.findIndex(x=>state.departments.findIndex(y=>y.id===x.id)>order);
+    g.splice(insert<0?g.length:insert,0,{id:e.departmentId,entries:[e]});
+  }
+  state.draft.entries=g.flatMap(x=>x.entries);
+  expansionMap().set(e.departmentId,true);
+  browseOpen.set(e.departmentId,true);
+  refreshSchedule();
+  focusScheduleItem('data-entry',e.id,true);
+  return true;
+}
+
 function update(){persist();renderEditor();}
 function renderDoctors(){
   const q=$('#doctor-search').value.toLowerCase();
@@ -414,10 +514,40 @@ async function exportPoster(type) {
   }
 }
 $$('.topbar nav button').forEach(b=>b.onclick=()=>tab(b.dataset.tab));$('#date').onchange=e=>{if(e.target.value){state.draft.date=e.target.value;persist();draw();}};$('#heading').oninput=e=>{state.draft.heading=e.target.value;persist();draw();};[['#templates','template'],['#themes','theme'],['#backgrounds','background']].forEach(([s,k])=>$(s).onclick=e=>{const b=e.target.closest('[data-choice]');if(b&&!b.disabled){state.draft[k]=b.dataset.choice;update();}});
-$('#add-doctor').onclick=()=>{const d=state.doctors.find(x=>x.id===$('#doctor-picker').value);if(!d){toast('Select a doctor first.');return;}const e=entry(d,state.departments),g=groups(),idx=g.findIndex(x=>x.id===e.departmentId);if(idx>=0)g[idx].entries.push(e);else{const order=state.departments.findIndex(x=>x.id===e.departmentId);const insert=g.findIndex(x=>state.departments.findIndex(y=>y.id===x.id)>order);g.splice(insert<0?g.length:insert,0,{id:e.departmentId,entries:[e]});}state.draft.entries=g.flatMap(x=>x.entries);update();};
-$('#schedule').onchange=e=>{const input=e.target.closest('[data-time]');if(!input)return;const item=state.draft.entries.find(x=>x.id===input.closest('[data-entry]').dataset.entry);if(input.value){item[input.dataset.time]=input.value;persist();draw();}else input.value=item[input.dataset.time];};
-$('#schedule').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const g=groups();if(b.dataset.group){const i=g.findIndex(x=>x.id===b.dataset.group),j=i+Number(b.dataset.dir);[g[i],g[j]]=[g[j],g[i]];}else{const id=b.closest('[data-entry]')?.dataset.entry;const group=g.find(x=>x.entries.some(y=>y.id===id));if(!group)return;const i=group.entries.findIndex(x=>x.id===id);if(b.hasAttribute('data-remove'))group.entries.splice(i,1);else if(b.dataset.move){const j=i+Number(b.dataset.move);[group.entries[i],group.entries[j]]=[group.entries[j],group.entries[i]];}}state.draft.entries=g.flatMap(x=>x.entries);update();};
-$('#clear-schedule').onclick=()=>{if(confirm('Remove all doctors from this poster?')){state.draft.entries=[];update();}};$('#save-poster').onclick=()=>{if(!state.draft.entries.length){toast('Add doctors before saving.');return;}state.history.unshift({id:uid(),poster:copy(state.draft)});if(persist())toast('Poster saved to history');};$('#download-png').onclick=()=>exportPoster('png');$('#download-jpg').onclick=()=>exportPoster('jpeg');
+$('#schedule-search').oninput=()=>{searchOpen.clear();renderSchedule();};
+$('#all-doctors-view').onclick=()=>{scheduleView='all';searchOpen.clear();renderSchedule();};
+$('#selected-doctors-view').onclick=()=>{scheduleView='selected';selectedOpen.clear();searchOpen.clear();renderSchedule();};
+$('#schedule').onchange=e=>{
+  const input=e.target.closest('[data-time]');if(!input)return;
+  const item=state.draft.entries.find(x=>x.id===input.closest('[data-entry]').dataset.entry);
+  if(!item||!['start','end'].includes(input.dataset.time))return;
+  if(validTime(input.value)){item[input.dataset.time]=input.value;persist();draw();}
+  else input.value=item[input.dataset.time];
+};
+$('#schedule').onclick=e=>{
+  const b=e.target.closest('button');if(!b||b.disabled)return;
+  if(b.hasAttribute('data-toggle-department')){
+    expansionMap().set(b.dataset.toggleDepartment,b.getAttribute('aria-expanded')!=='true');
+    renderSchedule();focusScheduleItem('data-toggle-department',b.dataset.toggleDepartment);return;
+  }
+  if(b.hasAttribute('data-add-doctor')){selectDoctor(b.dataset.addDoctor);return;}
+  if(b.hasAttribute('data-drag-doctor'))return; // handled by the touch gesture listener
+  const g=groups();
+  if(b.hasAttribute('data-group')){
+    const i=g.findIndex(x=>x.id===b.dataset.group),j=i+Number(b.dataset.dir);
+    if(i<0||j<0||j>=g.length)return;
+    [g[i],g[j]]=[g[j],g[i]];
+  }else{
+    const id=b.closest('[data-entry]')?.dataset.entry;
+    const group=g.find(x=>x.entries.some(y=>y.id===id));if(!group)return;
+    const i=group.entries.findIndex(x=>x.id===id);
+    if(b.hasAttribute('data-remove')){group.entries.splice(i,1);expansionMap().set(group.id,true);}
+    else if(b.dataset.move){const j=i+Number(b.dataset.move);if(j<0||j>=group.entries.length)return;[group.entries[i],group.entries[j]]=[group.entries[j],group.entries[i]];}
+    else return;
+  }
+  state.draft.entries=g.flatMap(x=>x.entries);refreshSchedule();
+};
+$('#clear-schedule').onclick=()=>{if(confirm('Remove all doctors from this poster?')){state.draft.entries=[];scheduleView='all';refreshSchedule();}};$('#save-poster').onclick=()=>{if(!state.draft.entries.length){toast('Add doctors before saving.');return;}state.history.unshift({id:uid(),poster:copy(state.draft)});if(persist())toast('Poster saved to history');};$('#download-png').onclick=()=>exportPoster('png');$('#download-jpg').onclick=()=>exportPoster('jpeg');
 $('#new-doctor').onclick=()=>doctorModal();$('#doctor-search').oninput=renderDoctors;
 $('#refresh-library').onclick=()=>syncMaster(true);
 $('#doctor-list').onclick=e=>{
@@ -445,7 +575,7 @@ $('#department-list').onclick=e=>{
 $('#history-list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const h=state.history.find(x=>x.id===(b.dataset.open||b.dataset.duplicate||b.dataset.delete));if(!h)return;if(b.dataset.delete){if(confirm('Delete this saved poster?')){state.history=state.history.filter(x=>x.id!==h.id);persist();renderHistory();}}else if(confirm('Replace the current editor draft with this saved poster?')){state.draft=copy(h.poster);if(b.dataset.duplicate)state.draft.date=today();persist();tab('editor');}};
 $('#close-modal').onclick=$('#cancel-modal').onclick=()=>$('#modal').close();$('#modal-form').onsubmit=e=>{e.preventDefault();if(modalAction(new FormData(e.target))!==false)$('#modal').close();};
 function resetWorkspace() {
-  state=initial();mergeLibrary();tab('editor');
+  state=initial();scheduleView='all';browseOpen.clear();selectedOpen.clear();searchOpen.clear();$('#schedule-search').value='';mergeLibrary();tab('editor');
 }
 $('#clear-data').onclick=()=>{
   if(!confirm('Delete this browser’s temporary doctors, temporary departments, current draft and poster history? Permanent GitHub doctors will remain.'))return;
@@ -552,7 +682,7 @@ function finishDoctorGesture(event, commit) {
   const [doctor] = group.entries.splice(index, 1);
   if (!remove) group.entries.splice(gesture.position, 0, doctor);
   state.draft.entries = groupsInOrder.flatMap(group => group.entries);
-  update();
+  refreshSchedule();
   if (remove) toast(doctor.name + ' removed from poster.');
 }
 schedule.addEventListener('pointerup', event => finishDoctorGesture(event, true));
